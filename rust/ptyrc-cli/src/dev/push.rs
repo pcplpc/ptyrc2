@@ -40,7 +40,8 @@ pub struct PushArgs {
     /// characters at most
     #[arg(long, value_name = "TEXT")]
     description: Option<String>,
-    /// The name's token [default: the one tokens.toml holds]
+    /// The name's token [default: the one tokens.toml holds]; accepted,
+    /// it is kept there
     #[arg(long, value_name = "TOKEN")]
     token: Option<String>,
     /// Print the token the registry answers to a first push
@@ -210,7 +211,13 @@ pub fn push(args: PushArgs) -> Result<ExitCode, Fail> {
     };
     let pushed = push::push_tar(base, &archive, Some(description), token.as_deref())
         .map_err(|e| refused(&id, e))?;
-    keep_token(&dirs, &host, &pushed, args.show_token)?;
+    keep_token(
+        &dirs,
+        &host,
+        &pushed,
+        args.token.as_deref(),
+        args.show_token,
+    )?;
     resync(&dirs, r);
     println!(
         "pushed {id} {} at {}, {}, {} bytes{}",
@@ -267,9 +274,26 @@ fn short(rev: &str) -> &str {
 }
 
 /// A token answered: written to tokens.toml, said once; printed only
-/// with `show`.
-fn keep_token(dirs: &Dirs, host: &str, pushed: &Pushed, show: bool) -> Result<(), Fail> {
+/// with `show`. None answered: `given` (`--token`), which the registry
+/// took, is written when tokens.toml holds another or none.
+fn keep_token(
+    dirs: &Dirs,
+    host: &str,
+    pushed: &Pushed,
+    given: Option<&str>,
+    show: bool,
+) -> Result<(), Fail> {
     let Some(t) = &pushed.token else {
+        if let Some(g) = given
+            && tokens::get(dirs, host, &pushed.name)?.as_deref() != Some(g)
+        {
+            tokens::set(dirs, host, &pushed.name, g)?;
+            eprintln!(
+                "ptyrc: the token of {} written to {}",
+                pushed.name,
+                dirs.tokens().display()
+            );
+        }
         return Ok(());
     };
     tokens::set(dirs, host, &pushed.name, t)?;
@@ -367,7 +391,7 @@ fn push_git(
         token.as_deref(),
     )
     .map_err(|e| refused(&id, e))?;
-    keep_token(dirs, &host, &pushed, args.show_token)?;
+    keep_token(dirs, &host, &pushed, args.token.as_deref(), args.show_token)?;
     resync(dirs, r);
     println!(
         "pushed {id} {} at {}, {}{}",

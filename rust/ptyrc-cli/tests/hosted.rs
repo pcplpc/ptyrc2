@@ -701,6 +701,20 @@ fn push_search_add_update() {
     // Another's name, or a wrong token: 401, said plainly.
     r.ptyrc(&["dev", "push", dir, "--token", "wrong"])
         .fails(2, "someone else's", "--token");
+    assert!(
+        !std::fs::read_to_string(&tokens).unwrap().contains("wrong"),
+        "a refused token is not kept"
+    );
+
+    // On another machine: the token given and taken is kept there.
+    let given = other.ptyrc(&["dev", "push", dir, "--token", "tok-sand"]);
+    given.ok();
+    assert!(given.stderr.contains("tokens.toml"), "{}", given.stderr);
+    assert!(
+        std::fs::read_to_string(other.dirs().tokens())
+            .unwrap()
+            .contains("tok-sand")
+    );
 
     // Update: the newer revision, raised to tested.
     stub.with(|s| s.version("sand", &rev2).tier = "tested".into());
