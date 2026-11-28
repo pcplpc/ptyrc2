@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [package]
 name = "stars"
-description = "A night sky behind the text, a moon that crosses it, grass in a breeze."
+description = "A night sky behind the text: a crossing moon, grass in a breeze."
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"

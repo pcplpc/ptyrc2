@@ -2,7 +2,7 @@
 [app]
 id = "stars"
 version = "0.1.0"
-summary = "A night sky behind the text, a moon that crosses it, grass in a breeze."
+summary = "A night sky behind the text: a crossing moon, grass in a breeze."
 license = "GPL-3.0-or-later"
 api = 1
 rust = "src/lib.rs"

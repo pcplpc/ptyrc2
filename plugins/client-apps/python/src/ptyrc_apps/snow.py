@@ -91,7 +91,7 @@ def main(argv: Sequence[str] | None = None, *, seconds: float | None = None) -> 
     """`seconds`: stop after this long (tests); else until interrupted."""
     out = _cli.parser(
         "snow",
-        "Snow; with --cover it lies on the lines of text and melts where they change.",
+        "Snow; --cover: it lies on the text and melts where it changes.",
     )
     out.add_argument(
         "--rate",

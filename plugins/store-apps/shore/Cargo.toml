@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [package]
 name = "shore"
-description = "A beach behind the text, seen from above: waves, their lace, a tide."
+description = "A beach behind the text, from above: waves, their lace, a tide."
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"

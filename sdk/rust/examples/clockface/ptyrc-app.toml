@@ -2,7 +2,7 @@
 [app]
 id = "clockface"
 version = "0.1.0"
-summary = "A stopwatch in a widget: block digits where there is room, a line where not."
+summary = "A stopwatch in a widget: block digits, or a line when small."
 license = "GPL-3.0-or-later"
 api = 1
 rust = "src/lib.rs"

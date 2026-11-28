@@ -2,7 +2,7 @@
 [app]
 id = "shore"
 version = "0.1.0"
-summary = "A beach behind the text, seen from above: waves, their lace, a tide."
+summary = "A beach behind the text, from above: waves, their lace, a tide."
 license = "GPL-3.0-or-later"
 api = 1
 rust = "src/lib.rs"

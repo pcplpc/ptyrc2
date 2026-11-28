@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [package]
 name = "clockface"
-description = "A stopwatch in a widget: block digits where there is room, a line where not."
+description = "A stopwatch in a widget: block digits, or a line when small."
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"

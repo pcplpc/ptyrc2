@@ -2,7 +2,7 @@
 [app]
 id = "snow"
 version = "0.2.0"
-summary = "Snow; with --cover it lies on the lines of text and melts where they change."
+summary = "Snow; --cover: it lies on the text and melts where it changes."
 license = "GPL-3.0-or-later"
 api = 1
 script = "app.js"

@@ -2,7 +2,7 @@
 [app]
 id = "tally"
 version = "0.1.0"
-summary = "Counts its runs in storage; the local date and time; the count as its result."
+summary = "Counts its runs in storage; local time; the count as its result."
 license = "GPL-3.0-or-later"
 api = 1
 rust = "src/lib.rs"
