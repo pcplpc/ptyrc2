@@ -154,7 +154,7 @@ again from the repository by the client that installs.
 |---|---|
 | the data directory | 500 MB; a push past it: 507 |
 | an archive | 8 MiB |
-| the archives an address pushed, every tier | 50 MB; a push past it: 429 |
+| the archives an address pushed, every tier | 50 MB; a push past it: 429; none for an address listed by `server.py unlimited` |
 | a JSON body | 128 KiB |
 | a description | 2000 characters |
 | untested versions kept, an app | 20; the oldest goes |
