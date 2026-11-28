@@ -41,7 +41,7 @@ A status of 4xx or 5xx, and `{"error": TEXT, "hint": TEXT|null}`.
 | 403 | a maintainer's token that may not say that tier |
 | 404 | no such app, revision or file |
 | 413 | a body past its bound |
-| 429 | too many pushes from that address |
+| 429 | a rate bound, the bytes of an address, or proof of work required |
 | 507 | the registry is full |
 
 ## Read
@@ -91,7 +91,9 @@ name, id, summary or description holds WORD, case ignored.
 `GET /v1/blob/<rev>.tar.gz`: the archive. `GET /v1/blob/<rev>.wasm`:
 the module built from it. Both immutable.
 
-`GET /`: one page, the list. `GET /healthz`: `ok`.
+`GET /`: one page, the list; an app with no version is listed nowhere. `GET /healthz`: `ok` while the process is
+alive. `GET /readyz`: `ok` when the three databases are readable and the
+data directory can durably create and remove a file; otherwise 503.
 
 ## Push
 
@@ -122,10 +124,18 @@ Both answer 201 (200 when that revision was listed already):
 
 `token` only when the name was created by this push.
 
+When a client creates names past the free rate, the server answers 429 with
+`work: {"challenge": TEXT, "difficulty": BITS}`. The client finds a hexadecimal
+`COUNTER` for which SHA-256 of `CHALLENGE:COUNTER` has that many leading zero
+bits, then retries once with `X-Ptyrc-Work: CHALLENGE.COUNTER`. A challenge is
+short-lived, bound to the client address and purpose, and may be spent once.
+`ptyrc dev push` does this without prompting.
+
 ### What the server checks
 
-An archive: gzip, then ustar; 8 MiB packed, 8 MiB and 512 entries
-unpacked; regular files and directories only; relative paths, no `..`,
+An archive: gzip, then ustar; 8 MiB packed; unpacked, 512 files of 8 MiB
+together (the bounds of `ptyrc dev check`), 1024 entries and a tar
+stream of 16 MiB; regular files and directories only; relative paths, no `..`,
 no `.git`, no control character; every file text (UTF-8, no NUL
 byte); `ptyrc-app.toml` at the root, 64 KiB,
 valid TOML with `[app] id` (a lower-case letter, then lower-case letters, digits,
@@ -144,11 +154,24 @@ again from the repository by the client that installs.
 |---|---|
 | the data directory | 500 MB; a push past it: 507 |
 | an archive | 8 MiB |
+| the archives an address pushed, every tier | 50 MB; a push past it: 429 |
 | a JSON body | 128 KiB |
 | a description | 2000 characters |
 | untested versions kept, an app | 20; the oldest goes |
 | pushes, an address | 30 an hour |
 | names created, an address | 5 a day |
+| pushes, an IPv4 /24 or IPv6 /64 | 150 an hour |
+| names created, a prefix | 25 a day |
+| names before proof of work, an address / prefix | 1 / 5 a day |
+| proof of work | 18 leading zero bits |
+
+The address and prefix windows persist across server restarts. The
+address of a push is kept with its version. Of one name, the untested
+versions a push prunes are not counted against its address. A name
+whose only version is evicted (Vetting) is not counted as created.
+
+A name may be reserved on the server (`server.py reserve NAME`): taken,
+its token printed, listed nowhere until its first push.
 
 ## Tiers
 

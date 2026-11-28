@@ -83,7 +83,8 @@ revision.
   pushed to its repository first; the app keeps its git origin.
 - The token: the first push of a name answers it, kept in
   `<config>/ptyrc/tokens.toml` (0600); every later push wants it. On
-  another machine: `--token TOKEN`. Lost: reset on the server.
+  another machine: `--token TOKEN`, kept there once taken. Lost: reset
+  on the server.
 
 ## Users of a git registry
 

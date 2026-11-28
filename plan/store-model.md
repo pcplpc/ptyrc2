@@ -1041,7 +1041,7 @@ whether tiers are signed.
 the hosting, a CI file, the tape played on the page.
 
 [as built] A second way, a registry server (`registry/API.md`;
-`temp/registry-server/` for now): people push to it, no git, no
+`registry-server/`, a repository of its own, ignored here): people push to it, no git, no
 account. `ptyrc dev push` checks the tree, packs the files the app
 uses (`ptyrc-store` README, Used files; text only; `.tar.gz`, one byte
 string a tree) and sends it; the app's origin is `HOST/NAME`,
