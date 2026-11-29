@@ -1,0 +1,4 @@
+# --demo: no pattern, the words of `[permissions] words` (granted
+# headless); one pattern lit at the start, one more every 1.5 s.
+--size 60x12 --for 4s --at 1s,2s,3.5s --styles --screen tests/vimrc.screen
+--demo

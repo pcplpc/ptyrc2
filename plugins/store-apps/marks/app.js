@@ -13,6 +13,10 @@
 //
 // Patterns: the positionals literal, `-e RE` regular expressions; each
 // is the user's, found without `text`.
+//
+// `--demo`: without patterns, `DEMO`; the patterns lit in turn, one
+// more each `STEP` ms, then the first alone again; the display counts
+// them all.
 
 import { call, exit, log, manifest, period } from "ptyrc";
 
@@ -29,14 +33,24 @@ export const MOST = 400; // marks at once, at most
 const SETTLE = 30; // ms of silence that end a burst of changes
 const BURST = 200; // ms a burst may last before a look
 const PANEL = 236;
+export const STEP = 1500; // ms, a pattern more lit under --demo
 
-/** The patterns of `init`: `[{pattern, regex}]`, positionals first. */
+/** The patterns of `--demo` without any: words of a vimrc, those of
+ * `[permissions] words` (whole, case ignored). */
+export const DEMO = ["set", "filetype", "syntax", "color", "ctermbg", "none"].map((pattern) => ({ pattern, regex: false }));
+
+/** The patterns of `init`: `[{pattern, regex}]`, positionals first;
+ * none and `demo`: `DEMO`. */
 export function patterns(args) {
-  return [
+  const given = [
     ...(args.patterns ?? []).map((pattern) => ({ pattern, regex: false })),
     ...(args.regex ?? []).map((pattern) => ({ pattern, regex: true })),
   ];
+  return !given.length && args.demo === true ? DEMO : given;
 }
+
+/** The patterns lit under `--demo` at session ms `now`: 1 to all. */
+export const lit = (now, n) => 1 + (Math.floor(now / STEP) % n);
 
 /** A mark's key: frame, x, y, pattern, text. */
 const keyOf = (k) => JSON.stringify(k);
@@ -93,6 +107,7 @@ export class Marks {
     this.sprites = new Map(); // key -> sprite id
     this.hud = withHud ? null : false; // its id once put; false: none
     this.counts = null;
+    this.lit = Infinity; // marks of the first `lit` patterns alone
   }
 
   /** The view of the surface: `{id: [first row, height]}`. */
@@ -124,7 +139,8 @@ export class Marks {
   /** Search, then add and remove what differs. */
   look() {
     const views = this.views();
-    const [marks, counts] = wanted(this.search(Object.keys(views).map(Number)), views);
+    let [marks, counts] = wanted(this.search(Object.keys(views).map(Number)), views);
+    marks = marks.filter((m) => m[3] < this.lit);
     const want = new Set(marks.map(keyOf));
     const calls = [];
     const added = [];
@@ -189,6 +205,7 @@ export class Marks {
 }
 
 let marks;
+let demo = false;
 let first = null; // ms: the first event of a burst
 let last = 0; // ms: its last
 
@@ -200,6 +217,11 @@ export function init(args) {
   }
   marks = new Marks(call, pats, args["ignore-case"] === true, args.hud !== false);
   marks.frame = manifest()?.frame ?? 0;
+  demo = args.demo === true;
+  if (demo) {
+    marks.lit = 1;
+    period(STEP / 3);
+  }
   call("subscribe", { topics: ["screen", "draw", "move", "size"] });
   try {
     marks.look();
@@ -210,10 +232,19 @@ export function init(args) {
 }
 
 export function tick(now) {
-  if (first === null) return period(0);
+  const idle = demo ? STEP / 3 : 0;
+  if (first === null) {
+    period(idle);
+    if (demo && lit(now, marks.pats.length) !== marks.lit) {
+      marks.lit = lit(now, marks.pats.length);
+      marks.look();
+    }
+    return;
+  }
   if (now - last < SETTLE && now - first < BURST) return;
   first = null;
-  period(0);
+  period(idle);
+  if (demo) marks.lit = lit(now, marks.pats.length);
   marks.look();
 }
 

@@ -3,7 +3,7 @@
 // test_marks_wanted, test_marks_hud).
 
 import { assertEqual } from "ptyrc";
-import { INKS, Marks, hud, patterns, wanted } from "./app.js";
+import { DEMO, INKS, Marks, STEP, hud, lit, patterns, wanted } from "./app.js";
 
 const match = (y, shown = true, text = "ab") => ({
   frame: 1,
@@ -88,4 +88,11 @@ export function test_look() {
   d.log.length = 0;
   marks.look();
   assertEqual(d.log.filter(([m]) => m === "draw.put").length, 1);
+}
+
+export function test_demo() {
+  assertEqual(patterns({ demo: true }), DEMO);
+  assertEqual(patterns({ demo: true, patterns: ["x"] }), [{ pattern: "x", regex: false }]);
+  assertEqual(patterns({}), []);
+  assertEqual([0, STEP, 2 * STEP, 3 * STEP].map((t) => lit(t, 3)), [1, 2, 3, 1]);
 }

@@ -1,0 +1,89 @@
+--- 1000 ms
+set nocompatible                                set       2
+filetype plugin indent on                       filetype  1
+" colors                                        syntax    1
+syntax on                                       color     1
+set mouse=                                      ctermbg   1
+color industry                                  none      2
+hi! Normal ctermbg=NONE guibg=NONE
+nnoremap <leader>w :w<cr>
+--- 1000 ms, styles
+aaa                                           baaaaaaaaaaccc
+                                              bddddddddddeee
+                                              bffffffffffggg
+                                              bhhhhhhhhhhiii
+aaa                                           bjjjjjjjjjjkkk
+                                              bllllllllllmmm
+a: fg=16 bg=226
+b: bg=236
+c: fg=226 bg=236 bold
+d: fg=16 bg=120
+e: fg=120 bg=236 bold
+f: fg=16 bg=81
+g: fg=81 bg=236 bold
+h: fg=16 bg=213
+i: fg=213 bg=236 bold
+j: fg=16 bg=215
+k: fg=215 bg=236 bold
+l: fg=16 bg=203
+m: fg=203 bg=236 bold
+--- 2000 ms
+set nocompatible                                set       2
+filetype plugin indent on                       filetype  1
+" colors                                        syntax    1
+syntax on                                       color     1
+set mouse=                                      ctermbg   1
+color industry                                  none      2
+hi! Normal ctermbg=NONE guibg=NONE
+nnoremap <leader>w :w<cr>
+--- 2000 ms, styles
+aaa                                           baaaaaaaaaaccc
+dddddddd                                      bddddddddddeee
+                                              bffffffffffggg
+                                              bhhhhhhhhhhiii
+aaa                                           bjjjjjjjjjjkkk
+                                              bllllllllllmmm
+a: fg=16 bg=226
+b: bg=236
+c: fg=226 bg=236 bold
+d: fg=16 bg=120
+e: fg=120 bg=236 bold
+f: fg=16 bg=81
+g: fg=81 bg=236 bold
+h: fg=16 bg=213
+i: fg=213 bg=236 bold
+j: fg=16 bg=215
+k: fg=215 bg=236 bold
+l: fg=16 bg=203
+m: fg=203 bg=236 bold
+--- 3500 ms
+set nocompatible                                set       2
+filetype plugin indent on                       filetype  1
+" colors                                        syntax    1
+syntax on                                       color     1
+set mouse=                                      ctermbg   1
+color industry                                  none      2
+hi! Normal ctermbg=NONE guibg=NONE
+nnoremap <leader>w :w<cr>
+--- 3500 ms, styles
+aaa                                           baaaaaaaaaaccc
+dddddddd                                      bddddddddddeee
+                                              bffffffffffggg
+ffffff                                        bhhhhhhhhhhiii
+aaa                                           bjjjjjjjjjjkkk
+                                              bllllllllllmmm
+a: fg=16 bg=226
+b: bg=236
+c: fg=226 bg=236 bold
+d: fg=16 bg=120
+e: fg=120 bg=236 bold
+f: fg=16 bg=81
+g: fg=81 bg=236 bold
+h: fg=16 bg=213
+i: fg=213 bg=236 bold
+j: fg=16 bg=215
+k: fg=215 bg=236 bold
+l: fg=16 bg=203
+m: fg=203 bg=236 bold
+lowered at 0 ms: frame.get, to the degree words, 3 times
+lowered at 0 ms: screen.find, to the degree words, 18 times
