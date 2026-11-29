@@ -293,7 +293,7 @@ bytes in the guest's memory, no terminator. JSON is a text.
 | | default | past it |
 |---|---|---|
 | memory | 64 MiB | the growth is refused (`memory.grow`: -1); more at the start: `memory` |
-| `tick`, `event` | 50 ms | late; three in a row: paused (no `tick`, no `event`) |
+| `tick`, `event` | 50 ms | late; ten in a row: paused 1 s (no `tick`, no `event`), then resumed |
 | `tick`, `event` | 2 s | the app ends: `time` |
 | `init`, the start function | 2 s | `time` |
 | `stop` | 500 ms | `time` |
@@ -304,7 +304,11 @@ bytes in the guest's memory, no terminator. JSON is a text.
 | stack | 1 MiB | `stack` |
 
 Time is bounded by epoch interruption (a thread, 10 ms): wall time,
-the host's included. Headless, and live with `--untimed` (a recording on a loaded
+the host's included. Live, lateness and the pause are wall time
+(`Limits::late`, `late_row`, `pause`): a `tick` or `event` while
+paused is dropped; the first after the pause is entered, the late
+count at 0; the live run logs `paused: ...` and `resumed`, each time.
+Headless, and live with `--untimed` (a recording on a loaded
 machine), lateness is session time, which a call does not take: no
 `late`, no pause, whatever the load (`Runner::untimed`); the wall time
 of a call, and a call over the bound, are `--timing`'s. The bounds
@@ -469,8 +473,7 @@ allocator).
 
 ## Not done
 
-- Paused: nothing resumes it but `Runner::resume`; the manager is not
-  told.
+- Paused: the manager is not told.
 - The compiled interpreter is not kept on disk: each start compiles
   it (2026-11-20, 16 cores, load 60: 0.4 s of wall time, 3.3 s of
   processor time, in a release build; 1.1 s, 12 s in a debug one).

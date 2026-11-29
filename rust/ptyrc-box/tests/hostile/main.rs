@@ -231,18 +231,50 @@ fn spin_limits() -> Limits {
     }
 }
 
-/// Live: three late in a row, paused; no tick entered after.
+/// Live: ten late in a row, paused, not nine; no tick entered after,
+/// for `Limits::pause`.
 #[test]
 fn late_ticks_pause() {
     let wasm = guest(include_str!("late.wat"));
     let mut runner = ptyrc_box::Runner::load(&wasm, Bare, spin_limits()).unwrap();
     runner.init(&serde_json::json!({}), 0).unwrap();
-    for t in 1..=5 {
+    for t in 1..=9 {
+        runner.tick(t * 100).unwrap();
+    }
+    assert!(!runner.paused());
+    assert_eq!(runner.met(), ["late"]);
+    for t in 10..=12 {
         runner.tick(t * 100).unwrap();
     }
     assert!(runner.paused());
-    assert_eq!(runner.timing().ticks, 3);
+    assert_eq!(runner.timing().ticks, 10);
     assert_eq!(runner.met(), ["late", "paused"]);
+}
+
+/// Live: past `Limits::pause` the next tick is entered, the late count
+/// at 0: `late_row` more late to pause again.
+#[test]
+fn paused_resumes() {
+    let limits = Limits {
+        late_row: 2,
+        pause: Duration::from_millis(100),
+        ..spin_limits()
+    };
+    let wasm = guest(include_str!("late.wat"));
+    let mut runner = ptyrc_box::Runner::load(&wasm, Bare, limits).unwrap();
+    runner.init(&serde_json::json!({}), 0).unwrap();
+    runner.tick(100).unwrap();
+    runner.tick(200).unwrap();
+    assert!(runner.paused());
+    runner.tick(300).unwrap();
+    assert_eq!(runner.timing().ticks, 2);
+    std::thread::sleep(Duration::from_millis(120));
+    runner.tick(400).unwrap();
+    assert!(!runner.paused());
+    assert_eq!(runner.timing().ticks, 3);
+    runner.tick(500).unwrap();
+    assert!(runner.paused());
+    assert_eq!(runner.timing().ticks, 4);
 }
 
 /// Live, `untimed`: the same ticks are never late, never paused.

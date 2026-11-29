@@ -18,7 +18,7 @@
 // - `init(args)`: once, first. `args`: the arguments and options, parsed.
 //   2 s at most.
 // - `tick(now)`: at the period asked. `now`: session time in ms since
-//   the app started. 50 ms at most; three late in a row: paused.
+//   the app started. 50 ms at most; ten late in a row: paused 1 s.
 // - `event(topic, data)`: an event of a topic subscribed with
 //   `call("subscribe", { topics: [...] })`.
 // - `stop()`: optional; the app is told to end. 500 ms.

@@ -438,7 +438,7 @@ ceiling: an error at `ptyrc dev check` and at install, naming it.
 
 | | default | `[limits]` key | ceiling | permission |
 |---|---|---|---|---|
-| `tick`, `event`: late | 50 ms; three late in a row: paused | `tick-ms` | 200 | `limit-time` |
+| `tick`, `event`: late | 50 ms; ten late in a row: paused 1 s | `tick-ms` | 200 | `limit-time` |
 | `tick`, `event`, `stop`: ended | 2 s (`stop`: 500 ms) | | | |
 | `init` | 2 s | `init-ms` | 10000 | `limit-time` |
 | memory | 64 MiB | `memory-mib` | 512 | `limit-memory` |

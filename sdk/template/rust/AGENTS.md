@@ -76,7 +76,7 @@ ptyrc_app::app!(MyApp);
 - No `std::thread`, `std::time`, `std::fs`, `std::net`; `println!`
   prints nothing: `log`. `tick` is the only clock; `random*` comes from
   the host (seeded in a test).
-- Limits: `tick`, `event` 50 ms (three late in a row: paused), 2 s
+- Limits: `tick`, `event` 50 ms (ten late in a row: paused 1 s), 2 s
   (ended); `init` 2 s; memory 64 MiB; `call` 1000 a second; all
   canvases four screens of cells (`PROTOCOL.md`).
 - A panic logs `panic: ...` and ends the app (`ended: trap`).

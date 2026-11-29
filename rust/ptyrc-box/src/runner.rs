@@ -53,7 +53,8 @@ impl Timing {
 pub struct Runner<H: Host> {
     guest: Guest<H>,
     late: u32,
-    paused: bool,
+    /// The instant of the pause.
+    paused: Option<Instant>,
     /// Lateness counted (`untimed`: not).
     timed: bool,
     ended: Option<Error>,
@@ -66,7 +67,7 @@ impl<H: Host> Runner<H> {
         Ok(Runner {
             guest: Guest::load(wasm, Core::new(host, limits))?,
             late: 0,
-            paused: false,
+            paused: None,
             timed: true,
             ended: None,
             timing: Timing::default(),
@@ -91,9 +92,16 @@ impl<H: Host> Runner<H> {
         self.guest.core_mut().take_asked()
     }
 
-    /// Three late calls in a row: no `tick`, no `event` until `resume`.
+    /// `Limits::late_row` late calls in a row: no `tick`, no `event`
+    /// for `Limits::pause` of wall time; the first call after it is
+    /// entered, the app resumed.
     pub fn paused(&self) -> bool {
-        self.paused
+        self.paused.is_some()
+    }
+
+    /// The limits of the app.
+    pub fn limits(&self) -> &Limits {
+        &self.guest.core().limits
     }
 
     /// Lateness in session time, which does not pass during a call:
@@ -104,9 +112,22 @@ impl<H: Host> Runner<H> {
         self.timed = false;
     }
 
+    /// Not paused, no late call counted.
     pub fn resume(&mut self) {
-        self.paused = false;
+        self.paused = None;
         self.late = 0;
+    }
+
+    /// Paused, and the pause not over; else resumed.
+    fn frozen(&mut self) -> bool {
+        match self.paused {
+            Some(at) if at.elapsed() < self.limits().pause => true,
+            Some(_) => {
+                self.resume();
+                false
+            }
+            None => false,
+        }
     }
 
     /// The limits met so far: `memory`, `late`, `paused`, `call`,
@@ -133,7 +154,7 @@ impl<H: Host> Runner<H> {
     /// Not delivered while paused.
     pub fn tick(&mut self, now_ms: u64) -> Result<(), Error> {
         let bound = self.guest.core().limits.hard;
-        let entered = !self.paused && self.ended.is_none();
+        let entered = !self.frozen() && self.ended.is_none();
         let start = Instant::now();
         let done = self.enter(now_ms, true, |g| g.tick(now_ms, bound));
         if entered {
@@ -156,7 +177,7 @@ impl<H: Host> Runner<H> {
     pub fn event(&mut self, topic: &str, data: &Value, now_ms: u64) -> Result<(), Error> {
         let bound = self.guest.core().limits.hard;
         let data = serde_json::to_vec(data).unwrap_or_default();
-        let entered = !self.paused && self.ended.is_none();
+        let entered = !self.frozen() && self.ended.is_none();
         let start = Instant::now();
         let done = self.enter(now_ms, true, |g| g.event(topic.as_bytes(), &data, bound));
         if entered {
@@ -196,7 +217,7 @@ impl<H: Host> Runner<H> {
         if let Some(e) = &self.ended {
             return Err(e.clone());
         }
-        if timed && self.paused {
+        if timed && self.paused.is_some() {
             return Ok(());
         }
         self.guest.core_mut().set_now(now_ms);
@@ -212,7 +233,7 @@ impl<H: Host> Runner<H> {
                 self.late += 1;
                 core.meet("late");
                 if self.late >= core.limits.late_row {
-                    self.paused = true;
+                    self.paused = Some(Instant::now());
                     core.meet("paused");
                 }
             } else {

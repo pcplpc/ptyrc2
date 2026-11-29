@@ -65,7 +65,7 @@ export function stop() {}          // optional; 500 ms to end
 - No timer, no promise across calls, no `fetch`, no `console`:
   `tick` is the only clock. `Date.now()` is session time.
   `Math.random()` comes from the host (seeded in a test).
-- Limits: `tick`, `event` 50 ms (three late in a row: paused), 2 s
+- Limits: `tick`, `event` 50 ms (ten late in a row: paused 1 s), 2 s
   (ended); `init` 2 s; memory 64 MiB; `call` 1000 a second; all
   canvases four screens of cells; scripts 1 MiB (`PROTOCOL.md`).
 - Sprites go behind the program's text unless `layer: "front"` and

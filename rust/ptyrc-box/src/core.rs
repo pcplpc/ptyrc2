@@ -16,6 +16,8 @@ pub struct Limits {
     pub late: Duration,
     /// Late calls in a row before the app is paused.
     pub late_row: u32,
+    /// Paused this long, wall time: no `tick`, no `event`.
+    pub pause: Duration,
     /// A `tick`, an `event` or `stop` longer than this ends the app.
     pub hard: Duration,
     /// `init` longer than this ends the app.
@@ -35,7 +37,8 @@ impl Default for Limits {
         Limits {
             memory: 64 << 20,
             late: Duration::from_millis(50),
-            late_row: 3,
+            late_row: 10,
+            pause: Duration::from_secs(1),
             hard: Duration::from_secs(2),
             init: Duration::from_secs(2),
             calls: 1000,

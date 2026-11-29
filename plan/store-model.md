@@ -203,7 +203,7 @@ By the runner, per app; the manifest may ask more, the user grants.
 | | default |
 |---|---|
 | memory | 64 MiB |
-| a `tick`, an `event` | 50 ms; three late in a row: paused, named in the manager |
+| a `tick`, an `event` | 50 ms; ten late in a row: paused 1 s, named in the manager |
 | `init` | 2 s |
 | `call` | 1000 a second |
 | canvas cells, in all | 4 times the screen |
@@ -215,8 +215,10 @@ which.
 
 [as built] As the table, and: a `tick` or `event` past 2 s ends the
 app; `stop` 500 ms; the stack 1 MiB (the owner's); a text read by the
-host 4 MiB. Paused: nothing resumes it, the manager is not told (not
-done). `dev run --untimed`: never paused (a recording on a loaded
+host 4 MiB. Paused: no `tick`, no `event` for 1 s of wall time (an
+event then is dropped), then the next call entered, the count of late
+calls at 0; logged `paused: ...`, `resumed`. The manager is not told
+(not done). `dev run --untimed`: never paused (a recording on a loaded
 machine). Headless (`ptyrc dev test`): `late` and the pause counted in
 session time, which a call does not take: never met, a case does not
 depend on the load; the 50 ms bound checked apart, `dev test

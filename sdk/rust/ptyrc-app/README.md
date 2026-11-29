@@ -60,7 +60,7 @@ tests).
   `event` for each topic subscribed, one at a time. No thread, no
   sleep. `now_ms`: session time since the start; the wall clock:
   `clock::now` (Host functions).
-- `tick`, `event`: late past 50 ms; three late in a row: paused; ended
+- `tick`, `event`: late past 50 ms; ten late in a row: paused 1 s; ended
   past 2 s. `init`: 2 s. `call`: 1000 a second. Memory: 64 MiB
   (`PROTOCOL.md`, Limits). Headless (`dev test`) counts in session
   time: never late nor paused; the wall time: `dev test --timing`.

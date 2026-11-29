@@ -187,11 +187,19 @@ pub fn run_confined(
         if let Some(gone) = runner.host().gone.clone() {
             return Err(Error::Host(gone));
         }
-        if runner.paused() && !told {
-            told = true;
-            runner
-                .host_mut()
-                .log("paused: three late in a row; no tick, no event");
+        if runner.paused() != told {
+            told = runner.paused();
+            let l = runner.limits();
+            let line = if told {
+                format!(
+                    "paused: {} late in a row; no tick, no event for {} ms",
+                    l.late_row,
+                    l.pause.as_millis()
+                )
+            } else {
+                "resumed".to_string()
+            };
+            runner.host_mut().log(&line);
         }
         let wait = match ticks.next() {
             Some(t) => {
