@@ -178,7 +178,8 @@ goes to stdout, open already. Not undone. Linux, every thread:
   end the app.
 
 What applies is logged (`profile: ...`, live), what the kernel lacks
-always (`profile: MISSING: ...`): the profile is best effort.
+always (`profile: MISSING: ...`), then, if Landlock is among it,
+`warning: sandbox landlock is partial`: the profile is best effort.
 `PTYRC_PROFILE=full`: refused instead (status 5). `--no-profile`: none,
 for debugging, said on stderr. Elsewhere than Linux: none, said.
 

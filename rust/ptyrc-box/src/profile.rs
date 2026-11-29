@@ -36,6 +36,11 @@ impl Status {
         self.missing.is_empty()
     }
 
+    /// Some of Landlock missing.
+    pub fn landlock_partial(&self) -> bool {
+        self.missing.iter().any(|l| l.starts_with("landlock"))
+    }
+
     /// Lines for the log.
     pub fn lines(&self) -> Vec<String> {
         let mut out: Vec<String> = self
@@ -352,5 +357,25 @@ mod imp {
             allowed().len() + allowed_if().len(),
             killed().len()
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Status;
+
+    fn missing(lines: &[&str]) -> Status {
+        Status {
+            applied: Vec::new(),
+            missing: lines.iter().map(|l| l.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn landlock_partial() {
+        assert!(!missing(&[]).landlock_partial());
+        assert!(!missing(&["seccomp: no filter on this arch"]).landlock_partial());
+        assert!(missing(&["landlock ABI 2: truncate"]).landlock_partial());
+        assert!(missing(&["landlock: not enabled at boot"]).landlock_partial());
     }
 }

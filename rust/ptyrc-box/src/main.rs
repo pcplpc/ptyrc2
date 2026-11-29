@@ -515,6 +515,9 @@ fn confine(cli: &Cli, told: bool) -> Result<(), String> {
             eprintln!("ptyrc-box: {line}");
         }
     }
+    if status.landlock_partial() {
+        eprintln!("ptyrc-box: warning: sandbox landlock is partial");
+    }
     let required = std::env::var_os(ENV_PROFILE).is_some_and(|v| v == "full");
     if required && !status.full() {
         return Err(format!("{ENV_PROFILE}=full: the profile is not whole"));
