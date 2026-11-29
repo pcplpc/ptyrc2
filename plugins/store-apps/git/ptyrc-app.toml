@@ -30,4 +30,5 @@ merged = { type = "bool", default = false, doc = "one widget, the tags in turn" 
 repo = { type = "dir", doc = "a path in the repository [default: the program's directory]" }
 every = { type = "float", default = 5.0, doc = "read again, when nothing told of a change, seconds [default: 5]" }
 cycle = { type = "float", default = 8.0, doc = "turn of --merged, seconds [default: 8]" }
+demo = { type = "bool", default = false, doc = "an invented repository, changing; no git run" }
 dirty = { type = "float", default = 4.0, doc = "-W: a tree changed for that long is a warning, hours [default: 4]" }

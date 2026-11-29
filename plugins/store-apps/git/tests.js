@@ -6,6 +6,7 @@
 
 import { PtyrcError, assert, assertEqual, assertThrows } from "ptyrc";
 import { LOG, Source, options } from "./app.js";
+import { demo } from "./demo.js";
 import { Hover, NAMES, chase, last, logRows, look, named, quiet, renderBranches, renderHead, renderLog, renderPulse, renderStash, renderStatus, renderWorktrees, stamp, stashed, tags, trimmed, warnings } from "./git.js";
 import { FACES, FOCUS, LOOKS, QUIET, STATES, TRIMS, WARNS, WHOLE } from "./twin.js";
 
@@ -302,4 +303,25 @@ export function test_source() {
   const child = new Source(options(ARGS), () => STATES.none);
   child.poll(0);
   assertEqual(child.params, { log: LOG });
+}
+
+export function test_demo() {
+  assertEqual(options({ ...ARGS, demo: true }).names, NAMES);
+  assertEqual(options({ ...ARGS, demo: true, log: true }).names, ["head", "log"]);
+  let ms = 0;
+  const src = new Source(options({ ...ARGS, demo: true }), demo(() => ms));
+  assert(src.poll(0));
+  assertEqual(src.repo.counts, { staged: 0, unstaged: 0, untracked: 1, conflict: 0 });
+  // Within a step: unchanged; each step another state, 8 to a turn.
+  ms = 1000;
+  assert(!src.poll(1000));
+  const seen = [];
+  for (let k = 0; k < 8; k++) {
+    ms = 2000 * k;
+    src.poll(ms);
+    seen.push(JSON.stringify([src.repo.counts, src.repo.head]));
+  }
+  assertEqual(new Set(seen).size, 8);
+  assertEqual(src.repo.head.ahead, 0);
+  assertEqual(src.repo.log[0].refs, ["HEAD -> main", "origin/main"]);
 }

@@ -5,6 +5,7 @@
 //   ptyrc app ptyrc/git -t -l           # and the status, the log
 //   ptyrc app ptyrc/git -a              # every tag, the graph, the warnings
 //   ptyrc app ptyrc/git --monitor log -g --repo ~/src/linux
+//   ptyrc app ptyrc/git --demo          # an invented repository
 //
 // Tags (`git.js`): `head`; `status` (-t), `log` (-l; -g as a graph),
 // `branches` (-b), `stash` (-S), `worktrees` (-w), `pulse` (-p). A
@@ -16,9 +17,13 @@
 // when it moves. The driver reads it (`probe.git`): every second when
 // its git directory changed (the stamp), every `--every` seconds
 // whatever. The pointer over a commit of `log` tells it in full.
+//
+// `--demo`: the repository of `demo.js`, no probe, `--repo` unread;
+// alone, `-a`.
 
 import { PtyrcError, call, exit, log, period, zone } from "ptyrc";
 import { Deck } from "ptyrc/deck";
+import { demo } from "./demo.js";
 import { FLAGS, Hover, MERGED, NAMES, chase, look, named, quiet, renderLog, tags, title, trimmed, warnings } from "./git.js";
 
 /** Commits of the log asked (the twin's `COMMITS`). */
@@ -36,7 +41,9 @@ export function options(args) {
     if (bad.length || !names.length) throw new RangeError(`git: --monitor: unknown tag ${bad.join(",") || JSON.stringify(String(args.monitor))}; choose from ${NAMES.join(", ")}`);
   }
   for (const k of ["every", "cycle", "dirty"]) if (!(args[k] > 0)) throw new RangeError(`git: --${k}: not a positive number: ${args[k]}`);
-  const all = args.all === true;
+  // --demo alone: -a.
+  const asked = names !== null || args.graph === true || FLAGS.some((n) => args[n] === true);
+  const all = args.all === true || (args.demo === true && !asked);
   const isNamed = names !== null;
   if (!isNamed) names = ["head", ...FLAGS.filter((n) => all || args[n] === true || (n === "log" && args.graph === true))];
   return {
@@ -44,6 +51,7 @@ export function options(args) {
     named: isNamed,
     merged: args.merged === true,
     repo: args.repo?.file ?? null,
+    demo: args.demo === true,
     every: args.every * 1000,
     cycle: args.cycle * 1000,
     look: look({ graph: all || args.graph === true, warn: all || args.warn === true, dirty: args.dirty * 3600 }),
@@ -226,7 +234,7 @@ export function init(args) {
   hover = new Hover(offset);
   known = tags(lk, (r, w, h, l) => hover.drawn(r, w, h, l));
   sized = tags(lk, (r, w, h, l) => renderLog(r, w, h, l, hover.focus, offset));
-  source = new Source(o);
+  source = new Source(o, o.demo ? demo() : call);
   deck = new Deck({ border: BORDER, hoverTimeout: HOVER_MS });
   source.poll(0);
   sync();

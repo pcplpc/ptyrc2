@@ -1,0 +1,4 @@
+# --demo: the invented repository, every tag (-a implied); its steps
+# 2 s apart.
+--size 100x25 --for 12.5s --at 4.5s,12.5s
+--demo
