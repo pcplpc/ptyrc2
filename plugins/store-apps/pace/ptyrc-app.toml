@@ -29,4 +29,5 @@ all = { type = "bool", default = false, short = "a", needs = ["shape", "text", "
 top = { type = "int", default = 10, min = 1, max = 40, doc = "words shown [default: 10]" }
 min = { type = "int", default = 4, min = 1, max = 40, doc = "letters of the shortest word counted [default: 4]" }
 stop = { type = "file", doc = "more words never counted, blanks between them" }
+demo = { type = "bool", default = false, doc = "keys and words typed by the app itself; nothing read or kept" }
 window = { type = "float", default = 15.0, doc = "the pace is that of the last SECONDS [default: 15]" }

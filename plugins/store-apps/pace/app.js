@@ -3,6 +3,7 @@
 //
 //   ptyrc app ptyrc/pace
 //   ptyrc app ptyrc/pace -a --stop mine.txt
+//   ptyrc app ptyrc/pace -a --demo      # typed by `demo.js`
 //
 // Every key on its way to the program (topic `input`, `keys-read`) is
 // counted, its bytes dropped at once (`keys`); a `Meter` keeps counts
@@ -17,9 +18,13 @@
 // parts changed written within a second of a change, and at the end.
 // A part over `MOST` loses its words typed longest ago, those shown
 // kept (`Board.dump`): a save is never refused. The faces: `pace.js`.
+//
+// `--demo`: the keys and words of a `Typist`, on session time; no key,
+// screen, storage or wall clock read, nothing kept.
 
 import { PtyrcError, call, exit, file, log, now as clock, period, storage, asset } from "ptyrc";
 import { Deck } from "ptyrc/deck";
+import { Typist } from "./demo.js";
 import { Board, Meter, Reader, face, keys, ladder, look, view, wordsOf } from "./pace.js";
 
 /** The options of `init`; a `RangeError`, its message a line for the log. */
@@ -41,6 +46,7 @@ export function options(args) {
     min: args.min ?? 4,
     window,
     stop: args.stop ?? null,
+    demo: args.demo === true,
   };
 }
 
@@ -79,6 +85,7 @@ const KEY = "words";
 export const MOST = 60 * 1024;
 const SAVE_MS = 1000;
 const IDLE_MS = 30000;
+const DEMO_MS = 250;
 
 let o;
 let meter;
@@ -91,9 +98,10 @@ let keyed = 0;
 let cols = 80;
 let kept = false; // the storage is there
 let saved = 0;
+let typist = null;
 const best = { version: -1, top: [] }; // board.top, kept until it changes
 
-const wall = () => clock().unixMs / 1000;
+const wall = () => (typist ? Date.now() / 1000 : clock().unixMs / 1000);
 
 function shown() {
   const at = Date.now() / 1000;
@@ -153,7 +161,10 @@ export function init(args) {
   board = new Board(o.min, stop);
   reader = new Reader();
   const words = o.look.words;
-  if (words) {
+  if (o.demo) {
+    typist = new Typist();
+    typist.history(meter, board);
+  } else if (words) {
     try {
       for (const k of storage.keys()) if (k.startsWith(`${KEY}.`)) board.load(storage.get(k) ?? "");
       kept = true;
@@ -179,12 +190,20 @@ export function init(args) {
       }
     : {};
   widget = deck.add("pace", ladder(o.look), (w, h) => face(shown(), w, h, o.look, hover), handlers);
+  if (typist) return period(DEMO_MS);
   call("subscribe", { topics: words ? ["input", "cursor", "text", "size"] : ["input"] });
   if (words) read(); // the row the cursor is on, before a key
   period(IDLE_MS);
 }
 
 export function tick(now) {
+  if (typist) {
+    const [n, ended] = typist.step(now / 1000);
+    meter.add(now / 1000, n);
+    for (const w of ended) board.add(w, w, now / 1000);
+    deck.tick(now);
+    return;
+  }
   deck.tick(now);
   if (board.dirty && now >= saved + SAVE_MS) {
     save();

@@ -24,6 +24,7 @@ import {
   wordsOf,
   wordy,
 } from "./pace.js";
+import { Typist, WORDS as TYPED, speed } from "./demo.js";
 import { FACES, LOOKS, NOISE, NOISE_KEPT, TEXT, TEXT_KEPT, VIEWS, WHOLE } from "./twin.js";
 
 const plain = (rows) => rows.map((row) => row.map((r) => r.t).join(""));
@@ -481,4 +482,25 @@ export function test_twin_whole() {
   for (const [vi, li, w, h, rows] of WHOLE) {
     assertEqual(JSON.parse(norm(face(twinView(vi), w, h, look(LOOKS[li])))), rows, `${vi} ${li} ${w}x${h}`);
   }
+}
+
+export function test_demo() {
+  const meter = new Meter(15);
+  const board = new Board(4, []);
+  const typist = new Typist();
+  typist.history(meter, board);
+  assert(meter.slots(0).every((n) => n > 0), "half an hour typed");
+  const top = board.top(2).map(([w]) => w);
+  assertEqual(top, TYPED.slice(0, 2).map(([w]) => w));
+  // A second at 5 to 9 keys; a word ended within two.
+  let keys = 0;
+  let ended = [];
+  for (let t = 1; t <= 2; t++) {
+    const [k, e] = typist.step(t);
+    keys += k;
+    ended = ended.concat(e);
+  }
+  assert(keys >= 4 && ended.length >= 1, `${keys} ${ended}`);
+  assertEqual(speed(21), 0);
+  assert(options({ demo: true }).demo);
 }

@@ -1,0 +1,4 @@
+# --demo -a: the keys and words of the typist, half an hour typed
+# before; no key heard, nothing stored.
+--size 60x20 --for 12s --at 11s,12s
+-a --demo
