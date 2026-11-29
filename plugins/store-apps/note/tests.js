@@ -4,7 +4,7 @@
 // the twin's looks (`twin.js`).
 
 import { PtyrcError, assert, assertEqual, assertThrows, cells } from "ptyrc";
-import { Board, edit, options, read } from "./app.js";
+import { Board, DEMO, Sample, edit, options, read } from "./app.js";
 import { DIM, Desk, PAPER, PLAIN, POSTIT, SIZES, change, item, listed, look, named, note, parse, render, same, tally, title, trimmed, wrap } from "./note.js";
 import { FACES, SCENARIOS, SOURCES, VIEWS } from "./twin.js";
 
@@ -434,4 +434,19 @@ export function test_live_interactive() {
   f.set("# List\n\n- [ ] 3rd, changed\n- [x] second\n");
   assertEqual(typed("k", "space"), ["# List", "", "- [ ] 3rd, changed", "- [x] second"]);
   assertEqual(typed("space"), ["# List", "", "- [x] 3rd, changed", "- [x] second"]);
+}
+
+export function test_demo() {
+  const o = options({ files: [], demo: true, interactive: true });
+  assert(o.demo && !o.interactive && o.look.count && o.look.postit);
+  const s = new Sample();
+  const b = new Board(o, [s]);
+  assertEqual(tally(b.notes[0]), [0, DEMO.length]);
+  s.at = 4000;
+  assert(b.step(4, false));
+  assertEqual(tally(b.notes[0]), [2, DEMO.length]);
+  assert(!b.step(5, false));
+  s.at = 2000 * (DEMO.length + 1);
+  assert(b.step(12, false));
+  assertEqual(tally(b.notes[0]), [0, DEMO.length]);
 }

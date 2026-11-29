@@ -1,0 +1,37 @@
+--- 1500 ms
+
+
+
+         █ TODO.md 0/5 █████████████████◣
+         █────────────────────────── 0/5█
+         █☐ book the train              █
+         █☐ pack the tent               █
+         █☐ water the plants            █
+         █☐ charge the camera           █
+         █☐ lock the door               █
+         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+--- 3500 ms
+
+
+    █ TODO.md 1/5 ███████████████████████████◣
+    █━━━━━━━───────────────────────────── 1/5█
+    █Before the trip                         █
+    █                                        █
+    █☑ book the train                        █
+    █☐ pack the tent                         █
+    █☐ water the plants                      █
+    █☐ charge the camera                     █
+    █☐ lock the door                         █
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+--- 12500 ms
+
+
+
+         █ TODO.md 0/5 █████████████████◣
+         █────────────────────────── 0/5█
+         █☐ book the train              █
+         █☐ pack the tent               █
+         █☐ water the plants            █
+         █☐ charge the camera           █
+         █☐ lock the door               █
+         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀

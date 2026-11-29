@@ -6,6 +6,7 @@
 //   ptyrc app ptyrc/note -a --prefer top-right
 //   ptyrc app ptyrc/note a.md b.md --merged  # one widget, the files in turn
 //   ptyrc app ptyrc/note -i                  # ctrl+t twice: tick, add, edit
+//   ptyrc app ptyrc/note --demo              # a sample note, no file
 //
 // `-c`: the boxes ticked over all of them, in the title and as a bar;
 // `-x`: what is done dimmed; `-o`: what is done left out; `-p`: a yellow
@@ -22,26 +23,54 @@
 // lost. With `--merged` the turn stands still while the note is focused.
 //
 // A file is read again when its mtime changes, looked at each second.
+//
+// `--demo`: the files named are not read; one note, `Sample`, its boxes
+// ticked in turn; `-a` implied, `-i` and `--merged` ignored.
 
 import { PtyrcError, exit, file, log, period } from "ptyrc";
 import { Deck } from "ptyrc/deck";
 import { Desk, POSTIT, change, listed, look, merged, named, note, render, stands, title, trimmed } from "./note.js";
 
-/** The options of `init`: `{files, look, interactive, merged, cycle}`.
- * Throws a `RangeError`, its message a line for the log. */
+/** The options of `init`: `{files, look, interactive, merged, cycle,
+ * demo}`. Throws a `RangeError`, its message a line for the log. */
 export function options(args) {
   const cycle = args.cycle ?? 10;
   if (!(cycle > 0 && cycle < Infinity)) throw new RangeError(`note: --cycle: not a positive number of seconds: ${cycle}`);
-  const all = args.all === true;
+  const demo = args.demo === true;
+  const all = demo || args.all === true;
   const files = args.files === undefined || args.files === null ? [] : [].concat(args.files);
-  if (!files.length) throw new RangeError("note: no file");
+  if (!files.length && !demo) throw new RangeError("note: no file");
   return {
     files,
     look: look({ count: all || args.count === true, done: all || args.done === true, open: args.open === true, postit: all || args.postit === true }),
-    interactive: args.interactive === true,
-    merged: args.merged === true,
+    interactive: !demo && args.interactive === true,
+    merged: !demo && args.merged === true,
     cycle,
+    demo,
   };
+}
+
+/** The boxes of `Sample`. */
+export const DEMO = ["book the train", "pack the tent", "water the plants", "charge the camera", "lock the door"];
+
+/** The note of `--demo`, as a file named: at session ms `at`, the first
+ * `at / 2000` boxes of `DEMO` ticked, modulo their count and one; the
+ * mtime the step. Writes nothing. */
+export class Sample {
+  name = "TODO.md";
+  at = 0;
+  get step() {
+    return Math.floor(this.at / 2000) % (DEMO.length + 1);
+  }
+  textWithMtime() {
+    const k = this.step;
+    const boxes = DEMO.map((t, i) => `- [${i < k ? "x" : " "}] ${t}`);
+    return { text: ["# Before the trip", "", ...boxes, ""].join("\n"), mtimeMs: k + 1 };
+  }
+  stat() {
+    return { exists: true, mtimeMs: this.step + 1 };
+  }
+  write() {}
 }
 
 const quiet = (e) => {
@@ -165,6 +194,7 @@ export class Board {
 // -- live --------------------------------------------------------------------
 
 let board;
+let sample = null;
 let deck;
 let widgets = [];
 let desks = [];
@@ -199,7 +229,8 @@ export function init(args) {
     log(e.message);
     exit(2);
   }
-  board = new Board(o, o.files.map((h) => file(h)));
+  if (o.demo) sample = new Sample();
+  board = new Board(o, sample ? [sample] : o.files.map((h) => file(h)));
   deck = new Deck({ border: "round" });
   for (let n = 0; n < board.count; n++) {
     const tag = n === 0 ? "note" : `note-${n + 1}`;
@@ -227,6 +258,7 @@ export function init(args) {
 export function tick(now) {
   if (now >= due) {
     due = now + 1000;
+    if (sample) sample.at = now;
     if (board.step(now / 1000, widgets.some((w) => w.focused))) sync();
   }
   deck.tick(now);

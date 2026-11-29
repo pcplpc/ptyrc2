@@ -1,0 +1,4 @@
+# --demo: the sample note, -a implied; a box more ticked every 2 s, then
+# all open again; no file read or written.
+--size 50x14 --for 13s --at 1.5s,3.5s,12.5s
+--demo

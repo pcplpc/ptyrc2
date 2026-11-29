@@ -23,6 +23,7 @@ all = { type = "bool", default = false, short = "a", doc = "-c -x -p" }
 interactive = { type = "bool", default = false, short = "i", doc = "ctrl+t twice: tick, add, edit, delete, move" }
 merged = { type = "bool", default = false, doc = "one widget, the notes in turn" }
 cycle = { type = "float", default = 10.0, doc = "turn of --merged, seconds [default: 10]" }
+demo = { type = "bool", default = false, doc = "a sample note, its boxes ticked in turn; no file read; -a" }
 
 [args]
 files = { type = "file", write = true, default = "TODO.md", min = 0, max = 16, doc = "the notes, a widget each [default: TODO.md]" }
