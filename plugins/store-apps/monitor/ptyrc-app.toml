@@ -19,3 +19,4 @@ monitor = { type = "string", doc = "comma-separated, of glance,connected,tcp-lis
 merged = { type = "bool", default = false, doc = "one widget, the monitors in turn" }
 every = { type = "float", default = 2.0, doc = "refresh, seconds [default: 2]" }
 cycle = { type = "float", default = 8.0, doc = "turn of --merged, seconds [default: 8]" }
+demo = { type = "bool", default = false, doc = "an invented machine, changing; nothing probed" }

@@ -1,0 +1,4 @@
+# --merged --cycle 3 --demo: the draw of the recording; the monitors in
+# turn, the one shown another at each read.
+--size 100x25 --for 12s --at 9.5s,10.5s,12s
+--merged --cycle 3 --demo

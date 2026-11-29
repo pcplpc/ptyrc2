@@ -4,6 +4,7 @@
 //   ptyrc app ptyrc/monitor                          # every monitor
 //   ptyrc app ptyrc/monitor --monitor glance,tcp-listen
 //   ptyrc app ptyrc/monitor --merged --cycle 10
+//   ptyrc app ptyrc/monitor --demo                   # an invented machine
 //
 // Monitors, each one tag of variants (`monitor.js`): `glance` (CPU,
 // cores, memory, swap, load, uptime, network, top processes),
@@ -13,9 +14,11 @@
 // reads the machine (`probe.system`) every `--every` seconds. A tag's
 // heights follow its rows. `--merged`: one tag, `monitor`, the
 // monitors in turn, every `--cycle` seconds; its title follows.
+// `--demo`: the machine of `demo.js`, nothing probed.
 
 import { PtyrcError, call, exit, log, period, zone } from "ptyrc";
 import { Deck } from "ptyrc/deck";
+import { demo } from "./demo.js";
 import { MERGED, MONITORS, NAMES, mergedSizes, named, trimmed } from "./monitor.js";
 
 /** Processes of `glance` (the twin's `TOP`). */
@@ -30,7 +33,7 @@ export function options(args) {
     if (bad.length || !names.length) throw new RangeError(`monitor: --monitor: unknown monitor ${bad.join(",") || JSON.stringify(String(args.monitor))}; choose from ${NAMES.join(", ")}`);
   }
   for (const k of ["every", "cycle"]) if (!(args[k] > 0)) throw new RangeError(`monitor: --${k}: not a positive number of seconds: ${args[k]}`);
-  return { names, merged: args.merged === true, every: args.every * 1000, cycle: args.cycle * 1000 };
+  return { names, merged: args.merged === true, every: args.every * 1000, cycle: args.cycle * 1000, demo: args.demo === true };
 }
 
 /** The machine through `probe.system`: `read(names)` asks the parts of
@@ -135,7 +138,7 @@ export function init(args) {
     log(e.message);
     exit(2);
   }
-  source = new Source();
+  source = new Source(o.demo ? demo() : call);
   deck = new Deck({ border: "plain" });
   source.read(o.names);
   show();

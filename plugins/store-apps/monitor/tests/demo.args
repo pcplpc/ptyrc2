@@ -1,0 +1,4 @@
+# --demo: the invented machine, every monitor; each part another at
+# each read (--every 2).
+--size 100x25 --for 12s --at 10s,12s
+--demo

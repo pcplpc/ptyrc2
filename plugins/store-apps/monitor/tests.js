@@ -7,6 +7,7 @@
 
 import { PtyrcError, assert, assertEqual, assertThrows } from "ptyrc";
 import { Source, TOP, options } from "./app.js";
+import { demo } from "./demo.js";
 import { ALERT, WARN, len } from "./rows.js";
 import { MONITORS, NAMES, mergedSizes, named, renderConnected, renderDisks, renderGlance, renderListen, trimmed } from "./monitor.js";
 import { FACES, MERGED, STATES, TRIMS, WHOLE } from "./twin.js";
@@ -161,7 +162,7 @@ export function test_merged() {
 
 export function test_options() {
   const base = { every: 2, cycle: 8, merged: false, monitor: null };
-  assertEqual(options(base), { names: NAMES, merged: false, every: 2000, cycle: 8000 });
+  assertEqual(options(base), { names: NAMES, merged: false, every: 2000, cycle: 8000, demo: false });
   assertEqual(options({ ...base, monitor: "disk-space,glance, glance", merged: true }).names, ["disk-space", "glance"]);
   const e = assertThrows(() => options({ ...base, monitor: "glance,cpu" }), RangeError);
   assert(e.message.includes("unknown monitor cpu") && e.message.includes("glance, connected, tcp-listen, disk-space"));
@@ -187,4 +188,19 @@ export function test_source() {
   fail = true;
   assert(!s.read(["glance"]));
   assertEqual(s.data.glance, kept);
+}
+
+export function test_demo() {
+  assert(options({ every: 2, cycle: 8, demo: true }).demo);
+  let ms = 0;
+  const s = new Source(demo(() => ms));
+  assert(s.read(NAMES));
+  for (const n of NAMES) assert(s.data[n] !== null, n);
+  // Each part another at the next step of 2 s.
+  const before = NAMES.map((n) => JSON.stringify(s.data[n]));
+  ms = 2000;
+  s.read(NAMES);
+  NAMES.forEach((n, i) => assert(JSON.stringify(s.data[n]) !== before[i], n));
+  // Every monitor drawn from it.
+  for (const n of NAMES) assert(text(MONITORS[n].render(s.data[n], 56, 13)).join("").trim().length > 0, n);
 }
