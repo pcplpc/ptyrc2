@@ -43,7 +43,7 @@ export function arrow(listing, i, h) {
  * `body(w, h, focused)`, `key(name)`, `natural()`, and as needed
  * `paste`, `keys`, `note`. `render` is exact at every size: `h` rows of
  * `w` cells. One row: the body when focused, else the question. Two: no
- * foot. `result` is the answer once `key` said `DONE`. */
+ * foot. `bar`: the body drawn as focused (default `focused`). `result` is the answer once `key` said `DONE`. */
 export class Model {
   question = "";
   result = null;
@@ -81,7 +81,7 @@ export class Model {
     return all.filter(([a, b]) => !seen.has(`${a}x${b}`) && seen.add(`${a}x${b}`));
   }
 
-  render(w, h, focused) {
+  render(w, h, focused, bar = focused) {
     w = Math.max(w, 1);
     h = Math.max(h, 1);
     const feet = h >= 3 ? 1 : 0;
@@ -98,7 +98,7 @@ export class Model {
       const gap = w - cells(first) - cells(mark);
       rows[0] = [run(first, { bold: true }), run(" ".repeat(gap)), run(mark, { dim: true })];
     }
-    rows = rows.concat(this.body(w, room, focused).slice(0, Math.max(room, 0)));
+    rows = rows.concat(this.body(w, room, bar).slice(0, Math.max(room, 0)));
     while (rows.length < h - feet) rows.push([]);
     if (feet) rows.push([run(foot(focused ? this.keys() : this.hint, w), { dim: true })]);
     return rows.slice(0, h).map((row) => fit(row, w));

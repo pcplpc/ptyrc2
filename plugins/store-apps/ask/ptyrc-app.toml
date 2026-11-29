@@ -17,7 +17,8 @@ other = { type = "bool", default = false, short = "o", doc = "a last option, typ
 text = { type = "bool", default = false, short = "t", doc = "several lines typed" }
 default = { type = "string", doc = "the text to start from, or the option" }
 title = { type = "string", doc = "on the border [default: ask]" }
-timeout = { type = "float", doc = "give up after this many seconds [default: never]" }
+timeout = { type = "float", doc = "give up after this many seconds [default: never; --demo: 60]" }
+demo = { type = "bool", default = false, doc = "a sample question, the bar moving by itself; the words optional" }
 
 [args]
-words = { type = "string", min = 1, doc = "the question, then the options, 15 at most; none: a line is typed" }
+words = { type = "string", min = 0, doc = "the question, then the options, 15 at most; none: a line is typed" }

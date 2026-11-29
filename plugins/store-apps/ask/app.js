@@ -6,22 +6,31 @@
 //   ptyrc app ptyrc/ask -o "Which?" a b          # or another, typed
 //   ptyrc app ptyrc/ask "Name?"                  # a line
 //   ptyrc app ptyrc/ask -t "Why?"                # several lines
+//   ptyrc app ptyrc/ask --demo                   # a sample choice
 //
 // The widget asks for the keyboard: the user focuses it (ctrl+t twice),
 // answers, `enter` validates. The answer is `app.result`, status 0; the
 // widget closed (ctrl+x) or `--timeout` past: no result, status 1.
+//
+// `--demo`: without words, `DEMO`; the bar shown and moved a row a
+// second, the keys still answering; `--timeout` 60 unless given.
 
 import { exit, log, period, result } from "ptyrc";
 import { Deck } from "ptyrc/deck";
 import { Choice, DONE, Line, Text } from "./ui.js";
 
+/** The question of `--demo` without words, then its options. */
+export const DEMO = ["Deploy to production?", "yes, now", "after the tests", "on Monday", "no"];
+
 /** The options of `init`: `{question, choices, multi, other, text,
- * default, title, timeout}`. Throws a `RangeError`, its message a line
- * for the log. */
+ * default, title, timeout, demo}`. Throws a `RangeError`, its message
+ * a line for the log. */
 export function options(args) {
-  const words = Array.isArray(args.words) ? args.words : [args.words];
+  const demo = args.demo === true;
+  let words = Array.isArray(args.words) ? args.words : args.words == null ? [] : [args.words];
+  if (demo && !words.length) words = DEMO;
   if (!words.length || typeof words[0] !== "string") throw new RangeError("ask: a QUESTION");
-  const timeout = args.timeout ?? null;
+  const timeout = args.timeout ?? (demo ? 60 : null);
   if (timeout !== null && !(timeout > 0 && timeout < Infinity)) throw new RangeError(`ask: --timeout: not a positive number of seconds: ${timeout}`);
   return {
     question: words[0],
@@ -32,6 +41,7 @@ export function options(args) {
     default: args.default ?? "",
     title: args.title ?? null,
     timeout,
+    demo,
   };
 }
 
@@ -88,12 +98,17 @@ export function init(args) {
     ask: { quiet: false },
   };
   if (o.title !== null) handlers.title = o.title;
-  widget = deck.add("ask", asked.sizes(), (w, h, wd) => asked.render(w, h, wd.focused), handlers);
-  if (o.timeout !== null) period(Math.max(33, Math.round(o.timeout * 1000)));
+  widget = deck.add("ask", asked.sizes(), (w, h, wd) => asked.render(w, h, wd.focused, wd.focused || o.demo), handlers);
+  if (o.demo) period(1000);
+  else if (o.timeout !== null) period(Math.max(33, Math.round(o.timeout * 1000)));
 }
 
 export function tick(now) {
   if (o.timeout !== null && now >= o.timeout * 1000) finish(null);
+  if (o.demo && asked instanceof Choice && !widget.focused) {
+    asked.listing.sel = Math.floor(now / 1000) % asked.options.length;
+    deck.draw(widget);
+  }
 }
 
 export function event(topic, data) {

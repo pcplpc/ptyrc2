@@ -1,0 +1,4 @@
+# --demo: the sample question without words; the bar drawn unfocused,
+# a row down a second; no answer by 60 s: status 1.
+--size 60x14 --for 61s --at 1.2s,2.2s --styles
+--demo

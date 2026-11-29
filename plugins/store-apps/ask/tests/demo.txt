@@ -1,0 +1,59 @@
+--- 1200 ms
+
+
+
+                 ╭────────────────────────╮
+                 │Deploy to production?   │
+                 │1 yes, now              │
+                 │2 after the tests       │
+                 │3 on Monday             │
+                 │4 no                    │
+                 │ctrl+t ctrl+t  to answer│
+                 ╰─────────────── >>> ask ╯
+--- 1200 ms, styles
+
+
+
+                 aaaaaaaaaaaaaaaaaaaaaaaaaa
+                 abbbbbbbbbbbbbbbbbbbbb   a
+                 acc                      a
+                 adddddddddddddddddddddddda
+                 acc                      a
+                 acc                      a
+                 acccccccccccccccccccccccca
+                 aaaaaaaaaaaaaaaaaeaaabbbaa
+a: fg=14
+b: bold
+c: dim
+d: inverse
+e: fg=15 bold
+--- 2200 ms
+
+
+
+                 ╭────────────────────────╮
+                 │Deploy to production?   │
+                 │1 yes, now              │
+                 │2 after the tests       │
+                 │3 on Monday             │
+                 │4 no                    │
+                 │ctrl+t ctrl+t  to answer│
+                 ╰─────────────── >>> ask ╯
+--- 2200 ms, styles
+
+
+
+                 aaaaaaaaaaaaaaaaaaaaaaaaaa
+                 abbbbbbbbbbbbbbbbbbbbb   a
+                 acc                      a
+                 acc                      a
+                 adddddddddddddddddddddddda
+                 acc                      a
+                 acccccccccccccccccccccccca
+                 aaaaaaaaaaaaaaaaaaaeabbbaa
+a: fg=14
+b: bold
+c: dim
+d: inverse
+e: fg=15 bold
+ended: exit: 1

@@ -3,7 +3,7 @@
 // (test_ask.py) on the pure parts, and the twin's looks (`twin.js`).
 
 import { assert, assertEqual, assertThrows } from "ptyrc";
-import { model, options } from "./app.js";
+import { DEMO, model, options } from "./app.js";
 import { Choice, DONE, Line, Text, caret } from "./ui.js";
 import { CASES, VIEWS } from "./twin.js";
 
@@ -90,4 +90,17 @@ export function test_options() {
 export function test_caret() {
   assertEqual(caret("ctrl+x"), "^X");
   assertEqual(caret("esc"), "esc");
+}
+
+export function test_demo() {
+  const o = options({ words: [], demo: true });
+  assertEqual([o.question, o.choices, o.timeout], [DEMO[0], DEMO.slice(1), 60]);
+  const mine = options({ words: ["Q", "a"], demo: true, timeout: 5 });
+  assertEqual([mine.question, mine.timeout], ["Q", 5]);
+  // The bar drawn, unfocused: the foot the hint still.
+  const m = model(o);
+  m.listing.sel = 2;
+  const rows = norm(m.render(30, 8, false, true));
+  assert(rows[3].some((r) => r[0].includes(DEMO[3]) && r[4]), JSON.stringify(rows));
+  assert(rows[7][0][0].startsWith("ctrl+t"), JSON.stringify(rows));
 }
