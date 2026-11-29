@@ -216,7 +216,8 @@ which.
 [as built] As the table, and: a `tick` or `event` past 2 s ends the
 app; `stop` 500 ms; the stack 1 MiB (the owner's); a text read by the
 host 4 MiB. Paused: nothing resumes it, the manager is not told (not
-done). Headless (`ptyrc dev test`): `late` and the pause counted in
+done). `dev run --untimed`: never paused (a recording on a loaded
+machine). Headless (`ptyrc dev test`): `late` and the pause counted in
 session time, which a call does not take: never met, a case does not
 depend on the load; the 50 ms bound checked apart, `dev test
 --timing` (the wall time of each tick and event; one over `tick-ms`
@@ -343,11 +344,12 @@ ptyrc dev test [DIR] [--tape F] [--size CxR] [--for T] [--at T,...]
                                 it declares; --deny: a no, answered as
                                 the driver answers it. The same run
                                 every time
-ptyrc dev run [DIR] [--NAME VALUE...]
+ptyrc dev run [--untimed] [DIR] [--NAME VALUE...]
                                 in a live session; started again when
                                 a file changes; SIGTERM, SIGINT: the
                                 app stopped (`stop`), then the end;
-                                told the frame the driver would give
+                                told the frame the driver would give;
+                                --untimed: no call late, never paused
 ptyrc dev entry [DIR]           the file to add to the registry
 ptyrc dev push [DIR] [--git]    to a registry server: the files the
                                 app uses packed (text only), or

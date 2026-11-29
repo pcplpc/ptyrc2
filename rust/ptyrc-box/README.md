@@ -4,7 +4,7 @@ The runner of store apps: one WebAssembly guest, its limits, its
 canvases. `plan/store-model.md` is the plan; this file is the ABI.
 
 ```
-ptyrc-box [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--seed N] [--script] MODULE [ARGS]
+ptyrc-box [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--seed N] [--untimed] [--script] MODULE [ARGS]
 ptyrc-box --headless [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--script] MODULE [ARGS]
           [--size CxR] [--for T] [--at T,...] [--seed N]
           [--tape FILE | --screen [T:]FILE...] [--json] [--styles] [--timing]
@@ -26,6 +26,7 @@ given to `init`, default `{}`. The log is stderr; once `init`
 returned, the line `ptyrc-box: init done` (`ptyrc app` waits for it).
 SIGTERM: `stop`, then the end. `--seed N`: `random` drawn as a
 headless run of seed `N` draws it; absent, from `/dev/urandom`.
+`--untimed`: no call late, never paused (`Runner::untimed`).
 Status: that of `exit`; 0 after SIGTERM; 70 a guest ended by the
 runner; 2 usage; 5 the connection, or the OS profile refused.
 
@@ -303,12 +304,12 @@ bytes in the guest's memory, no terminator. JSON is a text.
 | stack | 1 MiB | `stack` |
 
 Time is bounded by epoch interruption (a thread, 10 ms): wall time,
-the host's included. Headless, lateness is session time, which a call
-does not take: no `late`, no pause, whatever the load
-(`Runner::untimed`); the wall time of a call, and a call over the
-bound, are `--timing`'s. The bounds that end the app (`time`) stay
-wall time. A limit met is logged once (`limit: NAME`):
-`memory`, `late`, `paused`, `call`, `canvas`, `log`.
+the host's included. Headless, and live with `--untimed` (a recording on a loaded
+machine), lateness is session time, which a call does not take: no
+`late`, no pause, whatever the load (`Runner::untimed`); the wall time
+of a call, and a call over the bound, are `--timing`'s. The bounds
+that end the app (`time`) stay wall time. A limit met is logged once
+(`limit: NAME`): `memory`, `late`, `paused`, `call`, `canvas`, `log`.
 
 How an app ends (`Error::name`): `bad-module`, `bad-import`,
 `bad-export`, `memory`, `time`, `bad-pointer` (a pointer or a length

@@ -67,7 +67,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 const USAGE: &str =
-    "usage: ptyrc-box [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--seed N] [--script] MODULE [ARGS]
+    "usage: ptyrc-box [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--seed N] [--untimed] [--script] MODULE [ARGS]
        ptyrc-box --headless [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--script] MODULE [ARGS]
                  [--size CxR] [--for T] [--at T,...] [--seed N]
                  [--tape FILE | --screen [T:]FILE...] [--json] [--styles] [--timing]
@@ -141,6 +141,8 @@ struct Cli {
     duration: Option<u64>,
     at: Vec<u64>,
     seed: Option<u64>,
+    /// Live: no call late, never paused (`Runner::untimed`).
+    untimed: bool,
     tape: Option<PathBuf>,
     /// `(ms, file)`.
     screen: Vec<(u64, PathBuf)>,
@@ -287,6 +289,7 @@ fn parse(argv: impl Iterator<Item = OsString>) -> Result<Cli, String> {
                 cli.seed = Some(v.parse().map_err(|_| format!("--seed {v}: an integer"))?);
             }
             "--json" => cli.json = true,
+            "--untimed" => cli.untimed = true,
             "--grant" => {
                 let v = string(value("--grant")?);
                 cli.grant.get_or_insert_with(Vec::new).extend(list(&v));
@@ -800,6 +803,9 @@ fn main() -> ExitCode {
     let mut host = live::Live::new(client, Box::new(std::io::stderr()));
     if let Some(seed) = cli.seed {
         host = host.seeded(seed);
+    }
+    if cli.untimed {
+        host = host.untimed();
     }
     host.assets = match read_assets(&cli) {
         Ok(a) => a,

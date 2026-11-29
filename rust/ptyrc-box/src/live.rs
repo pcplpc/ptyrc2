@@ -28,6 +28,8 @@ pub struct Live {
     urandom: Option<File>,
     /// `--seed N`: `random` as a headless run of that seed draws it.
     seeded: Option<u64>,
+    /// `--untimed`: `Runner::untimed`.
+    untimed: bool,
     gone: Option<String>,
     /// The instant of the last `period` call.
     asked: Option<Instant>,
@@ -49,6 +51,7 @@ impl Live {
             log,
             urandom: File::open("/dev/urandom").ok(),
             seeded: None,
+            untimed: false,
             gone: None,
             asked: None,
             assets: None,
@@ -59,6 +62,13 @@ impl Live {
     /// else from `/dev/urandom`.
     pub fn seeded(mut self, seed: u64) -> Live {
         self.seeded = Some(crate::headless::mix(seed));
+        self
+    }
+
+    /// No call late, the app never paused (`Runner::untimed`): a
+    /// recording on a loaded machine. The bounds that end the app stay.
+    pub fn untimed(mut self) -> Live {
+        self.untimed = true;
         self
     }
 }
@@ -143,7 +153,11 @@ pub fn run_confined(
     term: Arc<AtomicBool>,
     confine: impl FnOnce() -> Result<(), Error>,
 ) -> Result<i32, Error> {
+    let untimed = host.untimed;
     let mut runner = Runner::load(wasm, host, limits)?;
+    if untimed {
+        runner.untimed();
+    }
     confine()?;
     let start = Instant::now();
     let ms = |at: Instant| at.saturating_duration_since(start).as_secs_f64() * 1000.0 * rate;

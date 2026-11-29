@@ -659,8 +659,8 @@ fn stop(child: &mut Child) {
 
 /// `dev run`: the app in the session; started again when a file of
 /// the tree changes. Ends with SIGINT (Ctrl-C) or SIGTERM, the app
-/// stopped first.
-pub fn run(common: &Common, dir: &Path, given: &[String]) -> Result<ExitCode, Fail> {
+/// stopped first. `untimed`: `ptyrc-box --untimed`.
+pub fn run(common: &Common, dir: &Path, given: &[String], untimed: bool) -> Result<ExitCode, Fail> {
     let program = runner()?;
     let socket = socket(common)?;
     let term = Arc::new(AtomicBool::new(false));
@@ -685,6 +685,9 @@ pub fn run(common: &Common, dir: &Path, given: &[String]) -> Result<ExitCode, Fa
             guest.splice(0..0, ["--manifest".into(), told.to_string().into()]);
             if let Some(seed) = launch.launcher.seed {
                 guest.splice(0..0, ["--seed".into(), seed.to_string().into()]);
+            }
+            if untimed {
+                guest.insert(0, "--untimed".into());
             }
             eprintln!("ptyrc: starting {} {}", m.app.id, m.app.version);
             start(&program, &socket, &guest, &args)

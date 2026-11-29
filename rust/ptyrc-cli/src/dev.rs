@@ -148,6 +148,10 @@ pub enum Dev {
     /// it, the app stopped first. The frame told at `init`: --frame,
     /// else `[app] frame`, else `active`, resolved by the session
     Run {
+        /// No call late, the app never paused, whatever the load (a
+        /// recording); the bounds that end it stay. Before DIR
+        #[arg(long)]
+        untimed: bool,
         /// The app's directory [default: .]
         dir: Option<PathBuf>,
         /// Options of the manifest's [options], as `ptyrc app` takes
@@ -397,11 +401,11 @@ pub fn dev(common: &Common, verb: Dev) -> Result<ExitCode, Fail> {
                 storage_out,
             })
         }
-        Dev::Run { dir, args } => {
+        Dev::Run { untimed, dir, args } => {
             let (dir, args) = split_dir(dir, args);
             let dir = here(dir);
             is_dir(&dir)?;
-            app::run(common, &dir, &args)
+            app::run(common, &dir, &args, untimed)
         }
         Dev::Push(args) => push::push(args),
         Dev::Build { dir, out, force } => push::build_out(&here(dir), &out, force),

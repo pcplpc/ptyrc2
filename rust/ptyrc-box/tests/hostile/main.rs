@@ -245,6 +245,21 @@ fn late_ticks_pause() {
     assert_eq!(runner.met(), ["late", "paused"]);
 }
 
+/// Live, `untimed`: the same ticks are never late, never paused.
+#[test]
+fn untimed_never_pauses() {
+    let wasm = guest(include_str!("late.wat"));
+    let mut runner = ptyrc_box::Runner::load(&wasm, Bare, spin_limits()).unwrap();
+    runner.untimed();
+    runner.init(&serde_json::json!({}), 0).unwrap();
+    for t in 1..=12 {
+        runner.tick(t * 100).unwrap();
+    }
+    assert!(!runner.paused());
+    assert_eq!(runner.timing().ticks, 12);
+    assert!(runner.met().is_empty(), "{:?}", runner.met());
+}
+
 /// Headless: lateness in session time, which a call does not take: the
 /// same ticks spinning past the bound are neither late nor paused.
 #[test]

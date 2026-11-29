@@ -2415,8 +2415,8 @@ ptyrc dev new NAME [--rust] ; dev check [DIR] ; dev entry [DIR]
       [--seed N] [--tape F | --screen F] [--deny P,...] [--key T:KEY]...
       [--event T:TOPIC:JSON]... [--NAME VALUE...] ; dev test [DIR]
       --unit [FILE] ; dev test [DIR] --cases [NAME...] [--bless] ;
-      dev probe git [DIR] | system [--parts P,...] ; dev run [DIR]
-      [--NAME VALUE...] ; dev push [DIR] [--git [--remote NAME]]
+      dev probe git [DIR] | system [--parts P,...] ; dev run [--untimed]
+      [DIR] [--NAME VALUE...] ; dev push [DIR] [--git [--remote NAME]]
       [--registry NAME] [--description TEXT] [--token TOKEN]
       [--show-token] [--dry-run] ; dev build [DIR] --out FILE [--force]
       ; dev vet [DIR] [--out FILE] [--force]
