@@ -9,7 +9,11 @@
 # them the rest is installed and the store's script apps do not run.
 # Run again after a pull: everything is rebuilt and replaced.
 #
+# --light installs neither ptyrc-box nor ptyrc-js.wasm, and removes
+# those of an earlier install: the store's apps do not run.
+#
 #   scripts/install.sh              install
+#   scripts/install.sh --light      install without the runner of store apps
 #   scripts/install.sh --uninstall  remove what it installed
 set -eu
 
@@ -37,15 +41,31 @@ if [ "${1:-}" = "--uninstall" ]; then
     say "removed ptyrc, ptyrc-box, ptyrc-app and ptyrc-python from $bin"
     exit 0
 fi
-[ $# -eq 0 ] || die "unknown argument: $1 (only --uninstall)"
+light=
+if [ "${1:-}" = "--light" ]; then
+    light=yes
+    shift
+fi
+[ $# -eq 0 ] || die "unknown argument: $1 (only --light, --uninstall)"
 
 need cargo "https://rustup.rs"
 
-say "== 1/4 ptyrc, ptyrc-box: cargo build --release"
-cargo build --release --locked -p ptyrc-cli -p ptyrc-box
+if [ -n "$light" ]; then
+    steps=3
+    programs="ptyrc"
+    packages="-p ptyrc-cli"
+else
+    steps=4
+    programs="ptyrc ptyrc-box"
+    packages="-p ptyrc-cli -p ptyrc-box"
+fi
+
+say "== 1/$steps $(echo "$programs" | sed 's/ /, /g'): cargo build --release"
+# shellcheck disable=SC2086 # split on purpose
+cargo build --release --locked $packages
 built="${CARGO_TARGET_DIR:-target}/release"
 mkdir -p "$bin"
-for program in ptyrc ptyrc-box; do
+for program in $programs; do
     [ -x "$built/$program" ] || die "$built/$program: not built"
     # A new file, then renamed: a running one keeps the old.
     cp "$built/$program" "$bin/.$program.new"
@@ -53,19 +73,26 @@ for program in ptyrc ptyrc-box; do
     mv -f "$bin/.$program.new" "$bin/$program"
 done
 
-say "== 2/4 ptyrc-app, ptyrc-python: uv tool install"
+say "== 2/$steps ptyrc-app, ptyrc-python: uv tool install"
 # --force --reinstall: rebuilt from this tree, the version unchanged.
 uv tool install --quiet --force --reinstall --python ">=3.13" \
     --with ./python/ptyrc --with-executables-from ptyrc \
     ./plugins/client-apps/python
 
-say "== 3/4 ptyrc-js.wasm, the interpreter of store apps: sdk/js/interp/build.sh"
 js=
 missing=
-for tool in clang wasm-ld curl tar sha256sum patch; do
-    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
-done
-if [ -n "$missing" ]; then
+if [ -n "$light" ]; then
+    # Those of an earlier, full install.
+    rm -f "$bin/ptyrc-box" "$share/ptyrc-js.wasm" "$share/ptyrc-js.NOTICES"
+else
+    say "== 3/4 ptyrc-js.wasm, the interpreter of store apps: sdk/js/interp/build.sh"
+    for tool in clang wasm-ld curl tar sha256sum patch; do
+        command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+    done
+fi
+if [ -n "$light" ]; then
+    :
+elif [ -n "$missing" ]; then
     say "skipped: missing$missing"
 elif sdk/js/interp/build.sh >/dev/null; then
     mkdir -p "$share"
@@ -77,13 +104,18 @@ else
     say "failed: see above (clang and wasm-ld of LLVM 19 or later)"
 fi
 
-say "== 4/4 check"
-for program in ptyrc ptyrc-box ptyrc-app ptyrc-python; do
+say "== $steps/$steps check"
+for program in $programs ptyrc-app ptyrc-python; do
     [ -x "$bin/$program" ] || die "$bin/$program: not installed"
 done
 say "installed in $bin:"
-say "  ptyrc ($("$bin/ptyrc" --version)), ptyrc-box, ptyrc-app, ptyrc-python"
-if [ -n "$js" ]; then
+box=
+[ -n "$light" ] || box=" ptyrc-box,"
+say "  ptyrc ($("$bin/ptyrc" --version)),$box ptyrc-app, ptyrc-python"
+if [ -n "$light" ]; then
+    say "not installed: ptyrc-box, ptyrc-js.wasm; the apps of the store"
+    say "  (\`ptyrc store add\`) will not run. Run again without --light for those."
+elif [ -n "$js" ]; then
     say "installed in $share: ptyrc-js.wasm"
 else
     say

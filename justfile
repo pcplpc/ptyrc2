@@ -11,9 +11,9 @@ check:
     @command -v uv >/dev/null || { echo "uv missing: https://docs.astral.sh/uv/"; exit 1; }
     @echo "cargo and uv found"
 
-# Build and install ptyrc and its programs into ~/.local/bin; again to update.
-install:
-    @scripts/install.sh
+# Install ptyrc into ~/.local/bin; again to update. `--light`: no ptyrc-box.
+install *ARGS:
+    @scripts/install.sh {{ ARGS }}
 
 # Remove what `install` installed.
 uninstall:

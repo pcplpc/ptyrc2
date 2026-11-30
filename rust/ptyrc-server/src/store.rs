@@ -62,7 +62,7 @@ fn runner() -> Result<PathBuf, RpcError> {
     named().or_else(beside).or_else(in_path).ok_or_else(|| {
         RpcError::new(ErrorCode::NotUsable, format!("{BOX}: not found")).with_hint(format!(
             "looked in ${ENV_BOX}, beside ptyrc, then in PATH; \
-             install it: scripts/install.sh, in the sources of ptyrc"
+             install it: scripts/install.sh without --light, in the sources of ptyrc"
         ))
     })
 }

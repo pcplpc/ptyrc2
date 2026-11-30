@@ -2,17 +2,16 @@
 
 # `ptyrc2` - the pty remote controller
 
-Wrap your favorite tools in a terminal driver which accepts clients that can
-customize what you see:
+Wrap your favorite tools in a terminal driver that can customize what you see:
 
 ![main-demo](doc/main.gif)
 
-This can drive anything that works in a terminal like
-[selenium](https://www.selenium.dev/) can drive anything a browser can do.
+This can drive anything that fits in a terminal, like
+[selenium](https://www.selenium.dev/) can drive anything in a browser.
 
 This started as [`ptyrc`](https://github.com/pcplpc/ptyrc) — a wrapper around
-[`pty`](https://docs.python.org/3/library/pty.html) made by hand with love.
-Now rebuild with the machine.
+[`pty`](https://docs.python.org/3/library/pty.html) made by human hands.
+Now rebuild by the machine.
 
 See [`GALLERY.md`](GALLERY.md) for more examples.
 
@@ -43,20 +42,29 @@ hand.
 
 It's not published
 on [crates.io](https://crates.io)
-nor [PyPI](https://pypi.org), install from source.
+nor [PyPI](https://pypi.org).
+
+Please install from source.
 
 ```sh
 git clone https://github.com/pcplpc/ptyrc2
 cd ptyrc2
-just install # run scripts/install.sh
+just install
 ```
 
 This builds and installs `ptyrc` into `~/.local/bin` for immediate use.
 
+To skip the (heavy, experimental) WebAssembly client runner:
+
+```sh
+# or: bash scripts/install.sh --light
+just install --light
+```
+
 Tested on Linux with:
 
  - a Rust toolchain and [uv](https://docs.astral.sh/uv/);
- - optionally [just](https://just.systems); `clang` and `lld` (LLVM 19+).
+ - optional [just](https://just.systems); `clang`+`lld` (LLVM 19+).
 
 Use `just uninstall` to remove the install.
 
