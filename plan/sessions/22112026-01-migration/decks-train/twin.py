@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The twin's scenes as fixtures of train/twin.js: for each case
-(size, naive time, t, trip, pointer), the FNV-1a hash of the rows
+(size, naive time, t, trip, hover: the pointer's cell and the birds), the FNV-1a hash of the rows
 normalised ([t, fg, bg] a run); exact floats of `_sky.at`; the draws of
 `-r` for a few seeds. Run in plugins/client-apps/python:
 uv run python PATH/twin.py > ../../store-apps/train/twin.js
@@ -74,16 +74,26 @@ for ti, trip in enumerate(TRIPS):
             if (ti + mi + si) % 3 and (w, h) != (48, 11):
                 continue
             cases.append((w, h, when, t, ti, None))
-for when in TIMES:
-    cases.append((48, 11, when, 2.0, 0, [(20, 5, 1.0), (21, 5, 1.6)]))
 
 
-def scene(w, h, when, t, ti, trail):
-    pointer = None
-    if trail is not None:
+def scene(w, h, when, t, ti, hover):
+    pointer = pair = None
+    if hover is not None:
         pointer = Pointer(lambda: t, train.KEEP)
-        pointer.trail = list(trail)
-    return train.scene(w, h, when, t, TRIPS[ti], pointer)
+        pointer.move(hover[0], hover[1])
+        pair = train.Pair()
+        pair.birds = [train.Bird(x, y, flap=flap) for x, y, flap in hover[2]]
+    return train.scene(w, h, when, t, TRIPS[ti], pointer, pair)
+
+
+# The pointer on a window it lights by day, the birds about; a bird
+# half out of the glass.
+SPOT = next((x, y) for y in range(11) for x in range(48)
+            if scene(48, 11, TIMES[0], 2.0, 1, (x, y, [])) != scene(48, 11, TIMES[0], 2.0, 1, None))
+for i, when in enumerate(TIMES):
+    flock = [(SPOT[0] + 2.5, 2 * SPOT[1] - 1.5, float(i)), (0.25, 3.75 + i, i + 1.5)]
+    cases.append((48, 11, when, 2.0, 1, (*SPOT, flock)))
+    cases.append((16, 4, when, 2.0, 0, (3, 1, flock)))
 
 
 if sys.argv[1:2] == ["dump"]:
@@ -116,15 +126,15 @@ for seed in (3, 11, 12, 40, 977):
 
 print("// SPDX-License-Identifier: GPL-3.0-or-later")
 print("// The twin's scenes (plan/sessions/22112026-01-migration/decks-train/twin.py).")
-print("// CASES: [w, h, naive ms, t, trip, trail, hash]; SKIES: exact floats of")
+print("// CASES: [w, h, naive ms, t, trip, hover, hash], hover [x, y, birds]; SKIES: exact floats of")
 print("// `_sky.at`; DRAWS: `-r` of a seed, now 2026-03-07T09:41:12.")
 trips = [dict(seed=p.seed, line=p.line, lat=p.lat, land=p.land, poles=p.poles,
               events=p.events, seasons=p.seasons, weather=p.weather, deep=p.deep) for p in TRIPS]
 print("export const TRIPS = " + json.dumps(trips) + ";")
 print("export const CASES = [")
-for w, h, when, t, ti, trail in cases:
-    rows = scene(w, h, when, t, ti, trail)
-    print("  " + json.dumps([w, h, ms(when), t, ti, trail and [list(p) for p in trail], fnv(norm(rows))]) + ",")
+for w, h, when, t, ti, hover in cases:
+    rows = scene(w, h, when, t, ti, hover)
+    print("  " + json.dumps([w, h, ms(when), t, ti, hover and [hover[0], hover[1], [list(b) for b in hover[2]]], fnv(norm(rows))]) + ",")
 print("];")
 print("export const SKIES = [")
 for s in skies:

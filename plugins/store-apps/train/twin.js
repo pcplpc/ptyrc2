@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The twin's scenes (plan/sessions/22112026-01-migration/decks-train/twin.py).
-// CASES: [w, h, naive ms, t, trip, trail, hash]; SKIES: exact floats of
+// CASES: [w, h, naive ms, t, trip, hover, hash], hover [x, y, birds]; SKIES: exact floats of
 // `_sky.at`; DRAWS: `-r` of a seed, now 2026-03-07T09:41:12.
 export const TRIPS = [{"seed": 4, "line": "plain", "lat": 47.0, "land": false, "poles": false, "events": false, "seasons": false, "weather": null, "deep": false}, {"seed": 4, "line": "plain", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "day", "deep": false}, {"seed": 4, "line": "plain", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "day", "deep": true}, {"seed": 11, "line": "coast", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "day", "deep": false}, {"seed": 11, "line": "alps", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "day", "deep": false}, {"seed": 11, "line": "desert", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "day", "deep": false}, {"seed": 11, "line": "city", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "day", "deep": false}, {"seed": 7, "line": "plain", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "clear", "deep": false}, {"seed": 7, "line": "plain", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "clouds", "deep": false}, {"seed": 7, "line": "plain", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "rain", "deep": false}, {"seed": 7, "line": "plain", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "fog", "deep": false}, {"seed": 7, "line": "plain", "lat": 47.0, "land": true, "poles": true, "events": true, "seasons": true, "weather": "snow", "deep": false}, {"seed": 5, "line": "plain", "lat": 47.0, "land": false, "poles": true, "events": false, "seasons": false, "weather": "clouds", "deep": false}, {"seed": 9, "line": "city", "lat": 47.0, "land": true, "poles": false, "events": false, "seasons": true, "weather": null, "deep": false}];
 export const CASES = [
@@ -954,11 +954,16 @@ export const CASES = [
   [34, 8, 1791054300000, 41.3, 13, null, 2341309070],
   [48, 11, 1775109300000, 41.3, 13, null, 1383383115],
   [70, 16, 1784590200000, 41.3, 13, null, 3726971235],
-  [48, 11, 1784550600000, 2.0, 0, [[20, 5, 1.0], [21, 5, 1.6]], 3321084135],
-  [48, 11, 1784590200000, 2.0, 0, [[20, 5, 1.0], [21, 5, 1.6]], 146001985],
-  [48, 11, 1768464600000, 2.0, 0, [[20, 5, 1.0], [21, 5, 1.6]], 3592668095],
-  [48, 11, 1791054300000, 2.0, 0, [[20, 5, 1.0], [21, 5, 1.6]], 496619111],
-  [48, 11, 1775109300000, 2.0, 0, [[20, 5, 1.0], [21, 5, 1.6]], 735086600],
+  [48, 11, 1784550600000, 2.0, 1, [10, 5, [[12.5, 8.5, 0.0], [0.25, 3.75, 1.5]]], 941929899],
+  [16, 4, 1784550600000, 2.0, 0, [3, 1, [[12.5, 8.5, 0.0], [0.25, 3.75, 1.5]]], 2473488077],
+  [48, 11, 1784590200000, 2.0, 1, [10, 5, [[12.5, 8.5, 1.0], [0.25, 4.75, 2.5]]], 3543600845],
+  [16, 4, 1784590200000, 2.0, 0, [3, 1, [[12.5, 8.5, 1.0], [0.25, 4.75, 2.5]]], 2794960051],
+  [48, 11, 1768464600000, 2.0, 1, [10, 5, [[12.5, 8.5, 2.0], [0.25, 5.75, 3.5]]], 577229840],
+  [16, 4, 1768464600000, 2.0, 0, [3, 1, [[12.5, 8.5, 2.0], [0.25, 5.75, 3.5]]], 1914415954],
+  [48, 11, 1791054300000, 2.0, 1, [10, 5, [[12.5, 8.5, 3.0], [0.25, 6.75, 4.5]]], 1232484750],
+  [16, 4, 1791054300000, 2.0, 0, [3, 1, [[12.5, 8.5, 3.0], [0.25, 6.75, 4.5]]], 1128894909],
+  [48, 11, 1775109300000, 2.0, 1, [10, 5, [[12.5, 8.5, 4.0], [0.25, 7.75, 5.5]]], 2774085332],
+  [16, 4, 1775109300000, 2.0, 0, [3, 1, [[12.5, 8.5, 4.0], [0.25, 7.75, 5.5]]], 2714320909],
 ];
 export const SKIES = [
   [1784550600000, 47.0, 0.0, 12.5, 201, 62.97845997519285, 0.5340909090909091, 15.957352586063635, 0.21668994255346452, 0.19396725732843834, 1.0, 0.0, [255, 255, 255], [111, 172, 236], [102, 168, 90], "summer", "clear"],

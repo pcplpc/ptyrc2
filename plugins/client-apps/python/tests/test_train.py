@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 import itertools
+import math
 from dataclasses import replace
 from datetime import datetime
 
 import pytest
 from ptyrc import Pilot
-from ptyrc_apps import train
+from ptyrc_apps import _sky, train
 from ptyrc_apps._canvas import Half, hexa, mix, xterm
 from ptyrc_apps._strip import Pointer
 from ptyrc_apps.train import CYCLE, PACE, Trip
@@ -302,32 +303,80 @@ def test_events_fit(what: str) -> None:
                 check(train.scene(w, h, when, start - 1 + step * 0.9, trip), w, h)
 
 
-def test_breath() -> None:
-    now = [10.0]
+def test_lit() -> None:
+    """A window under the pointer is lit by day; elsewhere the scene
+    is as without it."""
+    clear = pixels(train.scene(48, 11, NOON, 2.0, ALL))
+    lit = 0
+    for y in range(11):
+        for x in range(0, 48, 3):
+            pointer = Pointer(lambda: 2.0, train.KEEP)
+            pointer.move(x, y)
+            got = pixels(train.scene(48, 11, NOON, 2.0, ALL, pointer))
+            for i, c in enumerate(got):
+                if c != clear[i]:
+                    lit += 1
+                    assert abs(i % 48 - x) <= 3 and abs(i // 48 - y) <= 2
+    assert lit
+
+
+def test_pair() -> None:
+    """None before the pointer; in from the far side, round it; round
+    where it was `KEEP` seconds; then out, and none."""
+    now = [0.0]
     pointer = Pointer(lambda: now[0], train.KEEP)
-    trip = Trip(seed=4, deep=True)
-    clear = train.scene(48, 11, NOON, 10.0, trip)
-    assert train.scene(48, 11, NOON, 10.0, trip, pointer) == clear
-    pointer.move(20, 5)
-    fogged = train.scene(48, 11, NOON, 10.0, trip, pointer)
-    changed = [
-        (x, y)
-        for y in range(11)
-        for x in range(48)
-        if pixels(fogged)[y * 48 + x] != pixels(clear)[y * 48 + x]
-    ]
-    assert changed and all(abs(x - 20) <= 3 and abs(y - 5) <= 2 for x, y in changed)
+    pair = train.Pair()
+
+    def run(seconds: float) -> None:
+        for _ in range(round(seconds * train.FPS)):
+            now[0] += 1 / train.FPS
+            pair.step(now[0], 48, 22, pointer)
+
+    def near() -> bool:
+        return all(math.hypot(b.x - 10.5, b.y - 11) < 6 for b in pair.birds)
+
+    run(1)
+    assert not pair.birds
+    pointer.move(10, 5)
+    run(1 / train.FPS)
+    assert len(pair.birds) == 2 and all(b.x >= 48 for b in pair.birds)
+    run(4)
+    assert near()
+    was = [(b.x, b.y) for b in pair.birds]
+    run(0.5)
+    assert any(math.hypot(b.x - x, b.y - y) > 1 for b, (x, y) in zip(pair.birds, was))
     pointer.leave()
-    # It fades, then is gone.
-    half, faint = Half(48, 11), Half(48, 11)
-    train.breath(half, pointer, 10.0)
-    train.breath(faint, pointer, 10.0 + train.KEEP * 0.8)
-    assert sum(half.px[11][20]) > sum(faint.px[11][20]) > 0
-    late = 10.0 + train.KEEP + 0.1
-    assert train.scene(48, 11, NOON, late, trip, pointer) == train.scene(
-        48, 11, NOON, late, trip
-    )
-    train.breath(half, None, 0.0)
+    run(train.KEEP - 1)
+    assert near()
+    run(6)
+    assert not pair.birds
+    pointer.move(40, 2)
+    run(1 / train.FPS)
+    assert all(b.x < 0 for b in pair.birds) and abs(pair.birds[0].y - 5.5) < 0.5
+    pair.step(now[0], 24, 12, pointer)
+    assert len(pair.birds) == 2 and abs(pair.birds[0].y - 3) < 0.5
+
+
+def test_birds() -> None:
+    """A bird: its pixel and two wing tips, within a cell of it; dark
+    by day, pale by night; none without a pair."""
+    trip = Trip(seed=4, deep=True)
+    pair = train.Pair()
+    for when in (NOON, NIGHT):
+        clear = pixels(train.scene(48, 11, when, 10.0, trip, None, pair))
+        assert clear == pixels(train.scene(48, 11, when, 10.0, trip))
+        for flap in range(4):
+            pair.birds = [train.Bird(20.5, 9.2, flap=float(flap))]
+            got = pixels(train.scene(48, 11, when, 10.0, trip, None, pair))
+            changed = [(i % 48, i // 48) for i, c in enumerate(got) if c != clear[i]]
+            assert len(changed) >= 2
+            assert all(abs(x - 20) <= 1 and abs(y - 4) <= 1 for x, y in changed)
+        pair.birds = []
+    half = Half(4, 2)
+    train.birds(half, None, _sky.at(NOON, 47.0))
+    pair.birds = [train.Bird(-3.0, 40.0)]
+    train.birds(half, pair, _sky.at(NOON, 47.0))
+    assert half.rows() == Half(4, 2).rows()
 
 
 def test_print(capsys: pytest.CaptureFixture[str]) -> None:

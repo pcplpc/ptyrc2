@@ -31,8 +31,10 @@ What it shows:
   the season of the date; `-w`: the weather of the day, rain along
   the glass; `-a`: all, and the line of the day (`--line`: plain,
   coast, alps, desert, city);
-- the pointer on the glass (`_strip.Pointer`): a breath of fog where
-  it goes, gone in a few seconds;
+- the pointer on the glass (`_strip.Pointer`): the windows of the
+  houses under it lit; two birds (`Pair`), a pixel and its wings each,
+  come in from a side, circle it, stay `KEEP` seconds after it went,
+  and leave;
 - `-r`: what is not given is drawn at random, another at each run
   (`window.drawn`): the line, the season, the time, the weather,
   where along the way; `--seed`: the same draws;
@@ -83,9 +85,11 @@ __all__ = [
     "EVENTS",
     "LINES",
     "SIZES",
+    "Bird",
+    "Pair",
     "Trip",
+    "birds",
     "boxed",
-    "breath",
     "dist",
     "event",
     "main",
@@ -118,7 +122,13 @@ RUSH = 6  # pixels a frame it goes by
 LAMPS = 48  # pixels of wall from a lamp of a tunnel to the next
 PORTAL = 3  # pixels of stone at a mouth
 POLES = 30  # pixels from a pole to the next
-KEEP = 6.0  # seconds a breath stays on the glass
+KEEP = 6.0  # seconds the birds stay where the pointer was
+SWIFT = 34.0  # pixels a second, a bird at most
+SPIN = 2.6  # radians a second, round the pointer
+FLAP = 9.0  # wing positions a second
+WINGS = (-1, 0, 1, 0)  # the tips against the body, a beat
+BIRD: RGB = (30, 28, 34)
+PALE: RGB = (206, 206, 214)
 
 DARK: RGB = (22, 20, 24)
 BRICK: RGB = (62, 50, 48)
@@ -582,21 +592,88 @@ def _station(half: Half, sky: _sky.Sky, at: float, trip: Trip, k: int) -> None:
         half.set(sign + dx, roof + 3, lit((244, 244, 236)))
 
 
-def breath(half: Half, pointer: Pointer | None, t: float) -> None:
-    """Fog on the glass where the pointer has been, fading."""
-    if pointer is None:
+@dataclass
+class Bird:
+    """A bird of a `Pair`, in pixels of the glass; `flap`: its beat."""
+
+    x: float
+    y: float
+    vx: float = 0.0
+    vy: float = 0.0
+    flap: float = 0.0
+
+
+class Pair:
+    """Two birds after the pointer, in pixels of the glass.
+
+    `birds`: none while away. `step` moves them to the time `t`: in
+    from the side far from the pointer, round it, round where it was
+    for `pointer.keep` seconds, then out by the nearer side. Another
+    size: they start again."""
+
+    def __init__(self) -> None:
+        self.birds: list[Bird] = []
+        self.w = self.rows = 0
+        self.t: float | None = None
+        self.last: tuple[int, int] | None = None
+
+    def step(self, t: float, w: int, rows: int, pointer: Pointer | None) -> None:
+        dt = 0.0 if self.t is None else min(0.25, max(0.0, t - self.t))
+        self.t = t
+        if (w, rows) != (self.w, self.rows):
+            self.birds, self.w, self.rows = [], w, rows
+        goal = None
+        if pointer is not None:
+            if pointer.at is not None:
+                self.last = pointer.at
+            if pointer.at is not None or t - pointer.since < pointer.keep:
+                goal = self.last
+        if goal is None:
+            self.last = None
+        elif not self.birds:
+            right = goal[0] + 0.5 < w / 2
+            self.birds = [
+                Bird(
+                    w + 2.5 + 4 * i if right else -2.5 - 4 * i,
+                    rows * 0.25 + 2 * i,
+                    flap=1.5 * i,
+                )
+                for i in range(2)
+            ]
+        for i, b in enumerate(self.birds):
+            if goal is not None:
+                a = t * SPIN + i * math.pi
+                tx = goal[0] + 0.5 + 3.2 * math.cos(a)
+                ty = 2 * goal[1] + 1.0 + 1.8 * math.sin(a)
+            else:
+                tx = -6.0 - 4 * i if b.x < w / 2 else w + 6.0 + 4 * i
+                ty = rows * 0.2
+            dx, dy = tx - b.x, ty - b.y
+            d = math.hypot(dx, dy)
+            if d > 0:
+                speed = min(SWIFT, 5 * d)
+                k = min(1.0, (3.0 if i else 4.0) * dt)
+                b.vx += (dx / d * speed - b.vx) * k
+                b.vy += (dy / d * speed - b.vy) * k
+            b.x += b.vx * dt
+            b.y += b.vy * dt
+            b.flap += FLAP * dt
+        if goal is None and all(b.x < -2 or b.x >= w + 2 for b in self.birds):
+            self.birds = []
+
+
+def birds(half: Half, pair: Pair | None, sky: _sky.Sky) -> None:
+    """The birds of `pair` on the glass: a pixel, a wing tip each side;
+    dark by day, pale by night."""
+    if pair is None:
         return
-    for x, y, at in pointer.trail:
-        left = 1 - (t - at) / pointer.keep
-        if left <= 0:
-            continue
-        cx, cy = x + 0.5, 2 * y + 1.0
-        r = 2.6
-        for py in range(int(cy - r - 1), int(cy + r + 2)):
-            for px in range(int(cx - r - 1), int(cx + r + 2)):
-                d = math.hypot(px + 0.5 - cx, py + 0.5 - cy) / r
-                if d <= 1:
-                    half.set(px, py, (226, 232, 238), 0.7 * left * (1 - d * d * 0.6))
+    ink = PALE if sky.light < 0.4 else BIRD
+    for b in pair.birds:
+        x, y = math.floor(b.x), math.floor(b.y)
+        tip = y + WINGS[math.floor(b.flap) % 4]
+        half.set(x, y, ink)
+        half.set(x - 1, tip, ink)
+        half.set(x + 1, tip, ink)
 
 
 @lru_cache(maxsize=32)
@@ -619,9 +696,11 @@ def scene(
     t: float = 0.0,
     trip: Trip | None = None,
     pointer: Pointer | None = None,
+    pair: Pair | None = None,
 ) -> Rows:
     """The glass of `w` by `h` cells at the local time `when`, `t`
-    seconds into the trip, the pointer at `pointer`.
+    seconds into the trip, the pointer at `pointer`, the birds of
+    `pair` on it.
 
     Far to near: the sky, the layers beyond the track, the poles and
     their wires, what brushes the glass, what the trip meets; then
@@ -695,7 +774,7 @@ def scene(
             water(half, sky, hz, seed, t)
         marks += paint(half, layer, sky, shift, season)
     if trip.land:
-        lights(half, sky, marks, seed, None)
+        lights(half, sky, marks, seed, pointer)
     if kind == "fog":
         fog(half, sky, hz)
     wires: Strung = []
@@ -738,7 +817,7 @@ def scene(
                 del half.over[cell]
         for y, row in enumerate(was):
             half.px[y][dry[0] : dry[1]] = row[dry[0] : dry[1]]
-    breath(half, pointer, t)
+    birds(half, pair, sky)
     return half.rows(trip.deep)
 
 
@@ -796,6 +875,7 @@ def app(pilot: Pilot, args: argparse.Namespace, seconds: float | None = None) ->
     trip = _trip(args, era.start)
     start = clock.monotonic() - args.after
     pointer = Pointer(lambda: clock.monotonic() - start, KEEP)
+    pair = Pair()
     frame = math.floor(args.after * FPS)
 
     def tick() -> None:
@@ -807,12 +887,13 @@ def app(pilot: Pilot, args: argparse.Namespace, seconds: float | None = None) ->
 
     def render(w: int, h: int) -> Rows:
         t = frame / FPS
-        return scene(w, h, era.when(t), t, trip, pointer)
+        pair.step(t, w, 2 * h, pointer)
+        return scene(w, h, era.when(t), t, trip, pointer, pair)
 
     deck = _widgets.Deck(pilot, args)
     border = BORDER if args.border == "car" else args.border
     widget = deck.add("train", list(SIZES), render, border=border, title="")
-    # The next frame shows the breath: no draw of its own.
+    # The next frame shows it: no draw of its own.
     deck.on_hover(widget, lambda x, y: pointer.move(x, y) or False, pointer.leave)
     deck.run(1 / FPS, seconds, tick, align=True)
 

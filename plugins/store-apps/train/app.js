@@ -4,10 +4,10 @@
 // One widget, a variant a size, from 10x3 to 48x11; the border is the
 // frame of the glass, rounded, a rail under it. Layers of `strip.js`,
 // each at its depth: the far ones barely move, the near ones run.
-// `scene(w, h, when, t, trip, pointer)` is pure: `when` the local naive
-// time (the light of `sky.js`), `t` the seconds of the trip, of which
-// `dist(trip, t)` makes pixels of the nearest plane. `FPS` frames a
-// second; each layer scrolls evenly (`even`).
+// `scene(w, h, when, t, trip, pointer, pair)` is pure: `when` the local
+// naive time (the light of `sky.js`), `t` the seconds of the trip, of
+// which `dist(trip, t)` makes pixels of the nearest plane. `FPS` frames
+// a second; each layer scrolls evenly (`even`).
 //
 // Bare: the sky, two ranges of hills, the verge. `-l`: ridges, trees,
 // houses lit at night, what brushes the glass; `-p`: poles, a sagging
@@ -15,9 +15,11 @@
 // train the other way, a level crossing, a station where it stops;
 // `-y`: the season of the date; `-w`: the weather of the day; `-a`:
 // all, the line of the day, in front of the text (`front-widget`;
-// `--back` keeps it behind). The pointer on the glass: a breath of
-// fog, gone in `KEEP` seconds. `-r`: what is not given, drawn (`drawn`
-// of `sky.js`) from the launcher's seed.
+// `--back` keeps it behind). The pointer on the glass: the windows of
+// the houses under it lit; two birds (`Pair`), a pixel and its wings
+// each, come in from a side, circle it, stay `KEEP` seconds after it
+// went, and leave. `-r`: what is not given, drawn (`drawn` of `sky.js`)
+// from the launcher's seed.
 
 import { exit, log, now, period, random } from "ptyrc";
 import { Deck } from "ptyrc/deck";
@@ -53,7 +55,13 @@ export const RUSH = 6; // pixels a frame a train the other way goes by
 const LAMPS = 48;
 const PORTAL = 3;
 export const POLES = 30;
-export const KEEP = 6.0;
+export const KEEP = 6.0; // seconds the birds stay where the pointer was
+const SWIFT = 34.0; // pixels a second, a bird at most
+const SPIN = 2.6; // radians a second, round the pointer
+const FLAP = 9.0; // wing positions a second
+const WINGS = [-1, 0, 1, 0]; // the tips against the body, a beat
+const BIRD = rgb(30, 28, 34);
+const PALE = rgb(206, 206, 214);
 
 export const DARK = rgb(22, 20, 24);
 const BRICK = rgb(62, 50, 48);
@@ -452,21 +460,78 @@ function station(half, sky, at, trip, k) {
   for (const dx of [1, 2, 3, 5, 6]) half.set(sign + dx, roof + 3, lit(rgb(244, 244, 236)));
 }
 
-/** Fog on the glass where the pointer has been, fading. */
-export function breath(half, pointer, t) {
-  if (!pointer) return;
-  const r = 2.6;
-  for (const [x, y, when] of pointer.trail) {
-    const left = 1 - (t - when) / pointer.keep;
-    if (left <= 0) continue;
-    const cx = x + 0.5;
-    const cy = 2 * y + 1.0;
-    for (let py = Math.trunc(cy - r - 1); py < Math.trunc(cy + r + 2); py++) {
-      for (let px = Math.trunc(cx - r - 1); px < Math.trunc(cx + r + 2); px++) {
-        const d = Math.hypot(px + 0.5 - cx, py + 0.5 - cy) / r;
-        if (d <= 1) half.set(px, py, rgb(226, 232, 238), 0.7 * left * (1 - d * d * 0.6));
+/** Two birds after the pointer, in pixels of the glass. `birds`:
+ * `{x, y, vx, vy, flap}` each, none while away. `step` moves them to
+ * the time `t`: in from the side far from the pointer, round it, round
+ * where it was for `pointer.keep` seconds, then out by the nearer
+ * side. Another size: they start again. */
+export class Pair {
+  constructor() {
+    this.birds = [];
+    this.w = 0;
+    this.rows = 0;
+    this.t = null;
+    this.last = null;
+  }
+
+  step(t, w, rows, pointer) {
+    const dt = this.t === null ? 0.0 : Math.min(0.25, Math.max(0.0, t - this.t));
+    this.t = t;
+    if (w !== this.w || rows !== this.rows) {
+      this.birds = [];
+      this.w = w;
+      this.rows = rows;
+    }
+    let goal = null;
+    if (pointer && pointer.at !== null) goal = this.last = pointer.at;
+    else if (pointer && this.last !== null && t - pointer.since < pointer.keep) goal = this.last;
+    if (goal === null) this.last = null;
+    if (goal !== null && !this.birds.length) {
+      const right = goal[0] + 0.5 < w / 2;
+      for (let i = 0; i < 2; i++) {
+        this.birds.push({ x: right ? w + 2.5 + 4 * i : -2.5 - 4 * i, y: rows * 0.25 + 2 * i, vx: 0.0, vy: 0.0, flap: 1.5 * i });
       }
     }
+    this.birds.forEach((b, i) => {
+      let tx;
+      let ty;
+      if (goal !== null) {
+        const a = t * SPIN + i * Math.PI;
+        tx = goal[0] + 0.5 + 3.2 * Math.cos(a);
+        ty = 2 * goal[1] + 1.0 + 1.8 * Math.sin(a);
+      } else {
+        tx = b.x < w / 2 ? -6.0 - 4 * i : w + 6.0 + 4 * i;
+        ty = rows * 0.2;
+      }
+      const dx = tx - b.x;
+      const dy = ty - b.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0) {
+        const speed = Math.min(SWIFT, 5 * d);
+        const k = Math.min(1.0, (i ? 3.0 : 4.0) * dt);
+        b.vx += ((dx / d) * speed - b.vx) * k;
+        b.vy += ((dy / d) * speed - b.vy) * k;
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.flap += FLAP * dt;
+    });
+    if (goal === null && this.birds.every((b) => b.x < -2 || b.x >= w + 2)) this.birds = [];
+  }
+}
+
+/** The birds of `pair` on the glass: a pixel, a wing tip each side;
+ * dark by day, pale by night. */
+export function birds(half, pair, sky) {
+  if (!pair) return;
+  const ink = sky.light < 0.4 ? PALE : BIRD;
+  for (const b of pair.birds) {
+    const x = Math.floor(b.x);
+    const y = Math.floor(b.y);
+    const tip = y + WINGS[Math.floor(b.flap) % 4];
+    half.set(x, y, ink);
+    half.set(x - 1, tip, ink);
+    half.set(x + 1, tip, ink);
   }
 }
 
@@ -490,8 +555,9 @@ const COVER = { clouds: 0.25, rain: 0.85, fog: 0.55, snow: 0.75 };
 const copy = (rows) => rows.map((r) => r.slice());
 
 /** The glass of `w` by `h` cells at the naive time `when`, `t` seconds
- * into the trip, the pointer at `pointer`: rows of runs. */
-export function scene(w, h, when, t = 0.0, tr = trip(), pointer = null) {
+ * into the trip, the pointer at `pointer`, the birds of `pair` on it:
+ * rows of runs. */
+export function scene(w, h, when, t = 0.0, tr = trip(), pointer = null, pair = null) {
   const seed = tr.seed;
   when = minute(when);
   let sky = at(when, tr.lat);
@@ -552,7 +618,7 @@ export function scene(w, h, when, t = 0.0, tr = trip(), pointer = null) {
     if (sea && i === 1) water(half, sky, hz, seed, t);
     marks.push(...paint(half, layer, sky, shift, season));
   });
-  if (tr.land) lights(half, sky, marks, seed, null);
+  if (tr.land) lights(half, sky, marks, seed, pointer);
   if (kind === "fog") fog(half, sky, hz);
   let strung = [];
   if (tr.poles && rows >= 8 && back.length) {
@@ -592,7 +658,7 @@ export function scene(w, h, when, t = 0.0, tr = trip(), pointer = null) {
     const hi = dry[1] < 0 ? Math.max(0, dry[1] + w) : Math.min(dry[1], w);
     if (hi > lo) for (let y = 0; y < was.length; y++) half.px[y].set(was[y].subarray(lo, hi), lo);
   }
-  breath(half, pointer, t);
+  birds(half, pair, sky);
   return half.rows(tr.deep);
 }
 
@@ -670,6 +736,7 @@ let base; // session seconds of the trip's 0
 let era;
 let route;
 let pointer;
+let pair;
 
 const seconds = () => Date.now() / 1000;
 
@@ -695,13 +762,15 @@ export function init(args) {
   base = s - after;
   frame = Math.floor(after * FPS);
   pointer = new Pointer(() => seconds() - base, KEEP);
+  pair = new Pair();
   deck = new Deck({ border: BORDER, ...(o.all ? { layer: "front" } : {}) });
   deck.add(
     "train",
     SIZES,
     (w, h) => {
       const t = frame / FPS;
-      return scene(w, h, era.when(t), t, route, pointer);
+      pair.step(t, w, 2 * h, pointer);
+      return scene(w, h, era.when(t), t, route, pointer, pair);
     },
     {
       title: "",

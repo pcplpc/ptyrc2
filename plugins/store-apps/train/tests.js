@@ -19,6 +19,7 @@ import {
   LINES,
   MORTAR,
   PACE,
+  Pair,
   RUSH,
   SIZES,
   SPAN,
@@ -26,7 +27,7 @@ import {
   STONE,
   WHEN,
   approach,
-  breath,
+  birds,
   cells,
   dist,
   eventOf,
@@ -56,15 +57,18 @@ function differ(ti) {
   const tr = trip(TRIPS[ti]);
   const bad = [];
   let seen = 0;
-  CASES.forEach(([w, h, when, t, i, trail, hash], k) => {
+  CASES.forEach(([w, h, when, t, i, hover, hash], k) => {
     if (i !== ti) return;
     seen++;
     let pointer = null;
-    if (trail) {
-      pointer = new Pointer(() => t, 6.0);
-      pointer.trail = trail.map((p) => [...p]);
+    let pair = null;
+    if (hover) {
+      pointer = new Pointer(() => t, KEEP);
+      pointer.move(hover[0], hover[1]);
+      pair = new Pair();
+      pair.birds = hover[2].map(([x, y, flap]) => ({ x, y, vx: 0.0, vy: 0.0, flap }));
     }
-    if (fnv(norm(scene(w, h, when, t, tr, pointer))) !== hash) bad.push(k);
+    if (fnv(norm(scene(w, h, when, t, tr, pointer, pair))) !== hash) bad.push(k);
   });
   assert(seen > 5, `trip ${ti}: ${seen} cases`);
   return bad;
@@ -410,27 +414,84 @@ export function test_events_fit() {
   }
 }
 
-export function test_breath() {
-  const now = [10.0];
+// A window under the pointer is lit by day; elsewhere the scene is as
+// without it.
+export function test_lit() {
+  const tr = trip(TRIPS[1]);
+  const clear = pixels(scene(48, 11, NOON, 2.0, tr));
+  let lit = 0;
+  for (let y = 0; y < 11; y++) {
+    for (let x = 0; x < 48; x += 3) {
+      const pointer = new Pointer(() => 2.0, KEEP);
+      pointer.move(x, y);
+      const got = pixels(scene(48, 11, NOON, 2.0, tr, pointer));
+      got.forEach((c, i) => {
+        if (key(c) === key(clear[i])) return;
+        lit++;
+        assert(Math.abs((i % 48) - x) <= 3 && Math.abs(Math.floor(i / 48) - y) <= 2);
+      });
+    }
+  }
+  assert(lit > 0);
+}
+
+// The pair: none before the pointer; in from the far side, round it;
+// round where it was `KEEP` seconds; then out, and none.
+export function test_pair() {
+  const now = [0.0];
   const pointer = new Pointer(() => now[0], KEEP);
-  const tr = trip({ seed: 4, deep: true });
-  const clear = pixels(scene(48, 11, NOON, 10.0, tr));
-  assertEqual(key(pixels(scene(48, 11, NOON, 10.0, tr, pointer))), key(clear));
-  pointer.move(20, 5);
-  const fogged = pixels(scene(48, 11, NOON, 10.0, tr, pointer));
-  const changed = [];
-  fogged.forEach((c, i) => key(c) !== key(clear[i]) && changed.push([i % 48, Math.floor(i / 48)]));
-  assert(changed.length && changed.every(([x, y]) => Math.abs(x - 20) <= 3 && Math.abs(y - 5) <= 2));
+  const pair = new Pair();
+  const run = (seconds) => {
+    for (let n = Math.round(seconds * FPS); n > 0; n--) {
+      now[0] += 1 / FPS;
+      pair.step(now[0], 48, 22, pointer);
+    }
+  };
+  const near = () => pair.birds.every((b) => Math.hypot(b.x - 10.5, b.y - 11) < 6);
+  run(1);
+  assertEqual(pair.birds.length, 0);
+  pointer.move(10, 5);
+  run(1 / FPS);
+  assert(pair.birds.length === 2 && pair.birds.every((b) => b.x >= 48));
+  run(4);
+  assert(near());
+  const was = pair.birds.map((b) => [b.x, b.y]);
+  run(0.5);
+  assert(pair.birds.some((b, i) => Math.hypot(b.x - was[i][0], b.y - was[i][1]) > 1));
   pointer.leave();
-  const half = new Half(48, 11);
-  const faint = new Half(48, 11);
-  breath(half, pointer, 10.0);
-  breath(faint, pointer, 10.0 + KEEP * 0.8);
-  const sum = (c) => red(c) + green(c) + blue(c);
-  assert(sum(half.px[11][20]) > sum(faint.px[11][20]) && sum(faint.px[11][20]) > 0);
-  const late = 10.0 + KEEP + 0.1;
-  assertEqual(key(scene(48, 11, NOON, late, tr, pointer)), key(scene(48, 11, NOON, late, tr)));
-  breath(half, null, 0.0);
+  run(KEEP - 1);
+  assert(near());
+  run(6);
+  assertEqual(pair.birds.length, 0);
+  pointer.move(40, 2);
+  run(1 / FPS);
+  assert(pair.birds.every((b) => b.x < 0) && Math.abs(pair.birds[0].y - 5.5) < 0.5);
+  pair.step(now[0], 24, 12, pointer);
+  assert(pair.birds.length === 2 && Math.abs(pair.birds[0].y - 3) < 0.5);
+}
+
+// A bird: its pixel and two wing tips, within a cell of it; dark by
+// day, pale by night; none without a pair.
+export function test_birds() {
+  const tr = trip({ seed: 4, deep: true });
+  const pair = new Pair();
+  for (const when of [NOON, NIGHT]) {
+    const clear = pixels(scene(48, 11, when, 10.0, tr, null, pair));
+    assertEqual(key(clear), key(pixels(scene(48, 11, when, 10.0, tr))));
+    for (let flap = 0; flap < 4; flap++) {
+      pair.birds = [{ x: 20.5, y: 9.2, vx: 0.0, vy: 0.0, flap }];
+      const got = pixels(scene(48, 11, when, 10.0, tr, null, pair));
+      const changed = [];
+      got.forEach((c, i) => key(c) !== key(clear[i]) && changed.push([i % 48, Math.floor(i / 48)]));
+      assert(changed.length >= 2 && changed.every(([x, y]) => Math.abs(x - 20) <= 1 && Math.abs(y - 4) <= 1));
+    }
+    pair.birds = [];
+  }
+  const half = new Half(4, 2);
+  birds(half, null, at(NOON, 47.0));
+  pair.birds = [{ x: -3.0, y: 40.0, vx: 0.0, vy: 0.0, flap: 0.0 }];
+  birds(half, pair, at(NOON, 47.0));
+  assert(half.px.every((row) => row.every((c) => c === 0)));
 }
 
 // test_random: the draws of a seed, the same each time; others apart.
