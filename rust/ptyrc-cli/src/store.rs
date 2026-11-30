@@ -22,41 +22,55 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Subcommand)]
 pub enum Store {
-    /// Install an app: the version its registry vouches for best, else
-    /// the head
+    /// Install an app
     Add(Add),
-    /// Remove an app and its trees
+    /// Remove an app
     Rm(Rm),
-    /// Take the version the same rule picks now: the apps named, else
-    /// all
+    /// Update the apps named, else all
     Update(Update),
-    /// The installed apps: origin, id, version, commit, tier
-    Ls,
-    /// One app: as installed, as listed
+    /// List the installed apps; -a: the apps of the store
+    Ls(Ls),
+    /// Show one app: as installed, as listed
     Show {
         /// An installed id, or an origin
         #[arg(value_name = "ID|ORIGIN")]
         name: String,
     },
-    /// The apps listed whose origin, id, summary or description holds
-    /// WORD: a line each, the origin to add first
+    /// List the store's apps that match WORD
+    #[command(after_help = "Matched in the origin, id, summary and description.")]
     Search { word: String },
-    /// Fetch the registries of store.toml (`url`, `api`) now; `add`,
-    /// `update` and `search` do it when a copy is a day old (`api`: a
-    /// minute)
+    /// Fetch the registries now
+    #[command(after_help = "\
+`add`, `update`, `search` and `ls -a` fetch by themselves: a registry
+server when its copy is a minute old, a git registry when a day old.")]
     Sync,
     /// The registries of store.toml: ls, add, rm
     #[command(subcommand)]
+    #[command(after_help = "Without a store.toml: the public one, store.ptyrc.top.")]
     Registry(RegistryVerb),
+}
+
+#[derive(Args)]
+#[command(after_help = "\
+The registries: those of store.toml; without one, store.ptyrc.top.
+`*` marks an installed app; `ptyrc store add NAME` installs one.")]
+pub struct Ls {
+    /// The apps the registries list, not the installed ones
+    #[arg(short, long)]
+    available: bool,
+    /// The apps of one registry only
+    #[arg(short, long, value_name = "NAME")]
+    registry: Option<String>,
 }
 
 #[derive(Subcommand)]
 pub enum RegistryVerb {
-    /// The registries, in order: name, source, when fetched
+    /// List the registries, in order: name, source, when fetched
     Ls,
-    /// Add a registry, last: https URL or a git repository here
-    /// (fetched), with --path a directory read as it is, with --api a
-    /// registry server
+    /// Add a registry, last
+    #[command(after_help = "\
+URL or DIR: a git repository, fetched. With --path, a directory read
+as it is. With --api, a registry server.")]
     Add {
         name: String,
         #[arg(value_name = "URL|DIR")]
@@ -64,7 +78,7 @@ pub enum RegistryVerb {
         /// Read DIR as it is, not fetched
         #[arg(long, conflicts_with = "api")]
         path: bool,
-        /// URL is a registry server (`https://host`), apps pushed to it
+        /// URL is a registry server, `https://host`
         #[arg(long)]
         api: bool,
     },
@@ -73,11 +87,20 @@ pub enum RegistryVerb {
 }
 
 #[derive(Args)]
+#[command(after_help = "\
+NAME, HOST/NAME      an app of a registry server (`ptyrc store ls -a`);
+                     NAME alone: the first registry that lists it
+host/owner/repo[#path], https://...
+                     an app in a git repository
+/dir, ./dir          one in a git repository here
+@REF                 that version, not the one picked
+
+Picked: the version the registry vouches for best; else the head.
+--force on a Rust app built without an OS profile: its sources may
+read any file of yours during the build.")]
 pub struct Add {
-    /// `host/owner/repo[#path][@REF]`, `https://...`, a local directory
-    /// (`/dir`, `./dir`, `local:/dir`) holding a git repository; an app
-    /// of a registry server: `HOST/NAME`, or NAME, the first that lists it
-    #[arg(value_name = "ORIGIN[@REF]")]
+    /// A name of `store ls -a`, or a git origin
+    #[arg(value_name = "NAME|ORIGIN[@REF]")]
     spec: String,
     #[command(flatten)]
     pick: PickArgs,
@@ -85,18 +108,16 @@ pub struct Add {
 
 #[derive(Args)]
 pub struct PickArgs {
-    /// The head, whatever the registry lists
+    /// Take the head, whatever the registry lists
     #[arg(long)]
     latest: bool,
-    /// Take a yanked version; build a Rust app where the build has no
-    /// OS profile (its sources may then read any file of yours)
+    /// Take a yanked version; build without an OS profile
     #[arg(long)]
     force: bool,
     /// Take an untested version without asking
     #[arg(short, long)]
     yes: bool,
-    /// A Rust app of a registry server: the module the registry built,
-    /// not a build here (taken by itself when there is no rustc)
+    /// A Rust app: the registry's build [default without rustc]
     #[arg(long)]
     prebuilt: bool,
     /// Say the OS profile a Rust app's build ran under
@@ -108,12 +129,16 @@ pub struct PickArgs {
 pub struct Rm {
     #[arg(value_name = "ID|ORIGIN")]
     name: String,
-    /// Its storage and its grants too
+    /// Remove its storage and its grants too
     #[arg(long)]
     purge: bool,
 }
 
 #[derive(Args)]
+#[command(after_help = "\
+Each takes the version `store add` would pick now.
+--force on a Rust app built without an OS profile: its sources may
+read any file of yours during the build.")]
 pub struct Update {
     #[arg(value_name = "ID|ORIGIN")]
     names: Vec<String>,
@@ -141,7 +166,10 @@ pub fn store(common: &Common, verb: Store) -> Result<ExitCode, Fail> {
         Store::Add(args) => add(&dirs, args),
         Store::Rm(args) => rm(&dirs, args),
         Store::Update(args) => update(&dirs, args),
-        Store::Ls => ls(&dirs, common.json),
+        Store::Ls(a) if a.available || a.registry.is_some() => {
+            available(&dirs, a.registry.as_deref(), common.json)
+        }
+        Store::Ls(_) => ls(&dirs, common.json),
         Store::Show { name } => show(&dirs, &name),
         Store::Search { word } => search(&dirs, &word, common.json),
         Store::Sync => sync_verb(&dirs),
@@ -684,7 +712,9 @@ fn update(dirs: &Dirs, args: Update) -> Result<ExitCode, Fail> {
         v
     };
     if entries.is_empty() {
-        eprintln!("ptyrc: no store app\n  ptyrc store add ORIGIN");
+        eprintln!(
+            "ptyrc: no store app installed\n  ptyrc store ls -a lists the store's; ptyrc store add NAME"
+        );
         return Ok(ExitCode::SUCCESS);
     }
     let registries = Registries::load(dirs)?;
@@ -1078,7 +1108,7 @@ fn describe(m: &ptyrc_store::Manifest, dir: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// A line of `search`.
+/// A line of `search` and of `ls -a`.
 struct Row {
     origin: String,
     /// The best tier listed, yanked versions aside.
@@ -1088,22 +1118,37 @@ struct Row {
     /// A registry server's: `tar` or `git`.
     kind: Option<String>,
     description: Option<String>,
+    /// The index's word on the version listed best.
+    version: Option<String>,
 }
 
-fn search(dirs: &Dirs, word: &str, json: bool) -> Result<ExitCode, Fail> {
-    let registries = Registries::load(dirs)?;
+/// The registries of store.toml, refreshed: all, or the one named.
+fn registries_for(dirs: &Dirs, only: Option<&str>) -> Result<Registries, Fail> {
+    let mut registries = Registries::load(dirs)?;
     if registries.list.is_empty() {
         return Err(Fail::usage(
             format!("no registry: {} names none", dirs.store().display()),
             "ptyrc store registry add NAME URL",
         ));
     }
-    {
-        let _lock = lock(dirs)?;
-        refresh(&registries, false);
+    if let Some(name) = only {
+        registries.list.retain(|r| r.name == name);
+        if registries.list.is_empty() {
+            return Err(Fail {
+                status: 4,
+                message: format!("registry {name}: not in {}", dirs.store().display()),
+                hint: Some("ptyrc store registry ls".into()),
+            });
+        }
     }
-    let word = word.to_lowercase();
-    let lock = Lock::load(dirs)?;
+    let _lock = lock(dirs)?;
+    refresh(&registries, false);
+    Ok(registries)
+}
+
+/// The apps `registries` list whose origin, id, summary or description
+/// holds `word`, lowercase; an origin once, the first registry's.
+fn rows(registries: &Registries, word: &str) -> Result<Vec<Row>, Fail> {
     let mut rows: Vec<Row> = Vec::new();
     for r in &registries.list {
         if !r.dir.is_dir() {
@@ -1126,7 +1171,7 @@ fn search(dirs: &Dirs, word: &str, json: bool) -> Result<ExitCode, Fail> {
                 summary.as_deref().unwrap_or(""),
                 description.as_deref().unwrap_or("")
             );
-            if !hay.to_lowercase().contains(&word) {
+            if !hay.to_lowercase().contains(word) {
                 continue;
             }
             let best = p
@@ -1142,35 +1187,54 @@ fn search(dirs: &Dirs, word: &str, json: bool) -> Result<ExitCode, Fail> {
                 summary,
                 kind,
                 description,
+                version: ix.and_then(|a| a.version.as_deref()).map(plain),
             });
         }
     }
-    if json {
-        let rows: Vec<Value> = rows
-            .iter()
-            .map(|r| {
-                serde_json::json!({
-                    "origin": r.origin,
-                    "tier": r.tier.map(Tier::as_str),
-                    "registry": r.registry,
-                    "summary": r.summary,
-                    "kind": r.kind,
-                    "description": r.description,
-                    "installed": lock.get(&r.origin).is_some(),
-                })
+    Ok(rows)
+}
+
+fn rows_json(rows: &[Row], lock: &Lock) {
+    let rows: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "origin": r.origin,
+                "tier": r.tier.map(Tier::as_str),
+                "registry": r.registry,
+                "summary": r.summary,
+                "kind": r.kind,
+                "description": r.description,
+                "version": r.version,
+                "installed": lock.get(&r.origin).is_some(),
             })
-            .collect();
-        print_json(&Value::Array(rows), false);
+        })
+        .collect();
+    print_json(&Value::Array(rows), false);
+}
+
+/// The tier's cell, `width` wide; untested in red on a terminal.
+fn tier_cell(tier: Option<Tier>, width: usize, tty: bool) -> String {
+    let cell = format!("{:width$}", tier.map_or("-", Tier::as_str));
+    match tier {
+        Some(Tier::Untested) => red(&cell, tty),
+        _ => cell,
+    }
+}
+
+fn search(dirs: &Dirs, word: &str, json: bool) -> Result<ExitCode, Fail> {
+    let registries = registries_for(dirs, None)?;
+    let word = word.to_lowercase();
+    let lock = Lock::load(dirs)?;
+    let rows = rows(&registries, &word)?;
+    if json {
+        rows_json(&rows, &lock);
     } else {
         let tty = std::io::stdout().is_terminal();
         let wo = rows.iter().map(|r| r.origin.len()).max().unwrap_or(0);
         for row in &rows {
-            let (o, t, r, s) = (&row.origin, &row.tier, &row.registry, &row.summary);
-            let cell = format!("{:8}", t.map_or("-", Tier::as_str));
-            let cell = match t {
-                Some(Tier::Untested) => red(&cell, tty),
-                _ => cell,
-            };
+            let (o, r, s) = (&row.origin, &row.registry, &row.summary);
+            let cell = tier_cell(row.tier, 8, tty);
             let mark = if lock.get(o).is_some() {
                 "  installed"
             } else {
@@ -1183,6 +1247,76 @@ fn search(dirs: &Dirs, word: &str, json: bool) -> Result<ExitCode, Fail> {
     if rows.is_empty() {
         eprintln!("ptyrc: no app matches {word:?}");
         return Ok(ExitCode::from(1));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `s` cut to `width` characters, the last an ellipsis.
+fn cut(s: &str, width: usize) -> String {
+    match s.chars().count() > width {
+        true => s
+            .chars()
+            .take(width.saturating_sub(1))
+            .chain(['…'])
+            .collect(),
+        false => s.to_string(),
+    }
+}
+
+/// `store ls -a`: the apps the registries list, `*` before an installed
+/// one. To a terminal a line is cut to its width.
+fn available(dirs: &Dirs, only: Option<&str>, json: bool) -> Result<ExitCode, Fail> {
+    let registries = registries_for(dirs, only)?;
+    let lock = Lock::load(dirs)?;
+    let rows = rows(&registries, "")?;
+    if json {
+        rows_json(&rows, &lock);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if rows.is_empty() {
+        eprintln!("ptyrc: no app listed\n  ptyrc store registry ls; ptyrc store sync");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let out = std::io::stdout();
+    let tty = out.is_terminal();
+    let room = match ptyrc_server::pty::winsize(&out) {
+        Some((cols, _)) if tty => usize::from(cols),
+        _ => usize::MAX,
+    };
+    let version = |r: &Row| r.version.clone().unwrap_or_else(|| "-".into());
+    let wo = rows.iter().map(|r| r.origin.len()).max().unwrap_or(0);
+    let wv = rows.iter().map(|r| version(r).len()).max().unwrap_or(0);
+    let (wo, wv) = (wo.max("ORIGIN".len()), wv.max("VERSION".len()));
+    // Two for the mark, two between columns, eight for the tier.
+    let left = room.saturating_sub(2 + wo + 2 + wv + 2 + 8 + 2);
+    println!(
+        "  {:wo$}  {:wv$}  {:8}  SUMMARY",
+        "ORIGIN", "VERSION", "TIER"
+    );
+    for row in &rows {
+        let mark = if lock.get(&row.origin).is_some() {
+            '*'
+        } else {
+            ' '
+        };
+        let line = format!(
+            "{mark} {:wo$}  {:wv$}  {}  {}",
+            row.origin,
+            version(row),
+            tier_cell(row.tier, 8, tty),
+            cut(row.summary.as_deref().unwrap_or(""), left)
+        );
+        println!("{}", line.trim_end());
+    }
+    if std::io::stderr().is_terminal() {
+        let new = rows.iter().find(|r| lock.get(&r.origin).is_none());
+        // A registry server's app: its name is enough.
+        let hosted = |o: &str| Origin::parse(o).is_ok_and(|o| o.is_hosted());
+        let name = new.map_or("ORIGIN", |r| match r.origin.rsplit_once('/') {
+            Some((_, name)) if hosted(&r.origin) => name,
+            _ => r.origin.as_str(),
+        });
+        eprintln!("* installed; to install one: ptyrc store add {name}");
     }
     Ok(ExitCode::SUCCESS)
 }

@@ -93,5 +93,6 @@ revision.
 ```
 ptyrc store registry add main https://example.org/ptyrc-store
 ptyrc store sync
+ptyrc store ls -a
 ptyrc store search WORD
 ```

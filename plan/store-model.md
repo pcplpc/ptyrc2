@@ -938,6 +938,7 @@ ptyrc store rm ID|ORIGIN [--purge]      --purge: its storage, its grants
 ptyrc store update [ID|ORIGIN...]
 ptyrc store registry add NAME URL --api   a registry server
 ptyrc store ls                          origin, id, version, commit, tier
+ptyrc store ls -a [-r REGISTRY]         what the registries list; * installed
 ptyrc store search WORD ; ptyrc store show ID|ORIGIN
 ptyrc app ID|ORIGIN [OPTION...]         start it (a native name first)
 ```

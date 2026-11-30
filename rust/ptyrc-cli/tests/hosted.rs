@@ -649,6 +649,25 @@ fn push_search_add_update() {
     assert_eq!(j[0]["kind"], "tar");
     assert_eq!(j[0]["description"], "Grains of quartz.");
 
+    // `ls -a`: what the registries list; `-r`: one of them.
+    for args in [&["store", "ls", "-a"][..], &["store", "ls", "-r", "test"]] {
+        let ls = r.ptyrc(args);
+        ls.ok();
+        let lines: Vec<&str> = ls.stdout.lines().collect();
+        assert!(lines[0].starts_with("  ORIGIN"), "{}", ls.stdout);
+        assert!(lines[1].starts_with(&format!("  {id}")), "{}", ls.stdout);
+        assert!(lines[1].contains("0.1.0"), "{}", ls.stdout);
+        assert_eq!(lines.len(), 2, "{}", ls.stdout);
+    }
+    r.ptyrc(&["store", "ls", "-r", "nosuch"]).fails(
+        4,
+        "registry nosuch",
+        "ptyrc store registry ls",
+    );
+    let j: Value = serde_json::from_str(&r.ptyrc(&["--json", "store", "ls", "-a"]).stdout).unwrap();
+    assert_eq!(j[0]["origin"], id.as_str());
+    assert_eq!(j[0]["installed"], false);
+
     // Show, not installed: from the index.
     let show = r.ptyrc(&["store", "show", &id]);
     show.ok();
