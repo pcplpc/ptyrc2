@@ -9,12 +9,14 @@ Wrap your favorite tools in a terminal driver that can customize what you see:
 
 ![main-demo](doc/main.gif)
 
-This can by used to build "head-up displays" for your terminal:
+This can drive anything that fits in a terminal, like
+[selenium](https://www.selenium.dev/) can drive anything in a browser.
+
+It can also be used for "head-up displays" in your terminal:
 
 ![load-demo](doc/monitor-2.gif)
 
-This can drive anything that fits in a terminal, like
-[selenium](https://www.selenium.dev/) can drive anything in a browser.
+This is a prototype, come back later for stability.
 
 ## Usage
 
