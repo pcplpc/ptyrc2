@@ -1,7 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build and install `ptyrc`, `ptyrc-app` and `ptyrc-python` into uv's
-# directory of tools (`uv tool dir --bin`, ~/.local/bin by default).
+# Build and install `ptyrc`, `ptyrc-box` (the runner of store apps),
+# `ptyrc-app` and `ptyrc-python` into uv's directory of tools
+# (`uv tool dir --bin`, ~/.local/bin by default), and the script
+# interpreter of store apps, `ptyrc-js.wasm`, where ptyrc-box looks for
+# it: `../share/ptyrc/` from there (beside it when that is not `bin`).
+# The interpreter needs clang and wasm-ld (sdk/js/README.md); without
+# them the rest is installed and the store's script apps do not run.
 # Run again after a pull: everything is rebuilt and replaced.
 #
 #   scripts/install.sh              install
@@ -16,42 +21,76 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 missing: $2"; }
 
 need uv "https://docs.astral.sh/uv/"
 bin=$(uv tool dir --bin)
+case "$bin" in
+*/bin) share="${bin%/bin}/share/ptyrc" ;;
+*) share="$bin" ;;
+esac
 
 if [ "${1:-}" = "--uninstall" ]; then
     uv tool uninstall ptyrc-apps 2>/dev/null || true
-    rm -f "$bin/ptyrc"
+    rm -f "$bin/ptyrc" "$bin/ptyrc-box"
+    rm -f "$share/ptyrc-js.wasm" "$share/ptyrc-js.NOTICES"
     # Where `cargo install` put it, before.
     if command -v cargo >/dev/null 2>&1; then
         cargo uninstall ptyrc-cli 2>/dev/null || true
     fi
-    say "removed ptyrc, ptyrc-app and ptyrc-python"
+    say "removed ptyrc, ptyrc-box, ptyrc-app and ptyrc-python from $bin"
     exit 0
 fi
 [ $# -eq 0 ] || die "unknown argument: $1 (only --uninstall)"
 
 need cargo "https://rustup.rs"
 
-say "== 1/3 ptyrc: cargo build --release"
-cargo build --release --locked -p ptyrc-cli
-built="${CARGO_TARGET_DIR:-target}/release/ptyrc"
-[ -x "$built" ] || die "$built: not built"
+say "== 1/4 ptyrc, ptyrc-box: cargo build --release"
+cargo build --release --locked -p ptyrc-cli -p ptyrc-box
+built="${CARGO_TARGET_DIR:-target}/release"
 mkdir -p "$bin"
-# A new file, then renamed: a running ptyrc keeps the old one.
-cp "$built" "$bin/.ptyrc.new"
-chmod 755 "$bin/.ptyrc.new"
-mv -f "$bin/.ptyrc.new" "$bin/ptyrc"
+for program in ptyrc ptyrc-box; do
+    [ -x "$built/$program" ] || die "$built/$program: not built"
+    # A new file, then renamed: a running one keeps the old.
+    cp "$built/$program" "$bin/.$program.new"
+    chmod 755 "$bin/.$program.new"
+    mv -f "$bin/.$program.new" "$bin/$program"
+done
 
-say "== 2/3 ptyrc-app, ptyrc-python: uv tool install"
+say "== 2/4 ptyrc-app, ptyrc-python: uv tool install"
 # --force --reinstall: rebuilt from this tree, the version unchanged.
 uv tool install --quiet --force --reinstall --python ">=3.13" \
     --with ./python/ptyrc --with-executables-from ptyrc \
     ./plugins/client-apps/python
 
-say "== 3/3 check"
-for program in ptyrc ptyrc-app ptyrc-python; do
+say "== 3/4 ptyrc-js.wasm, the interpreter of store apps: sdk/js/interp/build.sh"
+js=
+missing=
+for tool in clang wasm-ld curl tar sha256sum patch; do
+    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+done
+if [ -n "$missing" ]; then
+    say "skipped: missing$missing"
+elif sdk/js/interp/build.sh >/dev/null; then
+    mkdir -p "$share"
+    cp sdk/js/interp/target/ptyrc-js.wasm "$share/.ptyrc-js.wasm.new"
+    mv -f "$share/.ptyrc-js.wasm.new" "$share/ptyrc-js.wasm"
+    cp sdk/js/interp/NOTICES "$share/ptyrc-js.NOTICES"
+    js=yes
+else
+    say "failed: see above (clang and wasm-ld of LLVM 19 or later)"
+fi
+
+say "== 4/4 check"
+for program in ptyrc ptyrc-box ptyrc-app ptyrc-python; do
     [ -x "$bin/$program" ] || die "$bin/$program: not installed"
 done
-say "installed in $bin: ptyrc ($("$bin/ptyrc" --version)), ptyrc-app, ptyrc-python"
+say "installed in $bin:"
+say "  ptyrc ($("$bin/ptyrc" --version)), ptyrc-box, ptyrc-app, ptyrc-python"
+if [ -n "$js" ]; then
+    say "installed in $share: ptyrc-js.wasm"
+else
+    say
+    say "warning: ptyrc-js.wasm is not installed: the script apps of the"
+    say "  store (\`ptyrc store add\`) will not run. Install clang and lld"
+    say "  (LLVM 19 or later), then run this again. The rest works."
+fi
 
 # An older `cargo install` left a copy: told when PATH can reach it.
 old="${CARGO_HOME:-$HOME/.cargo}/bin"
