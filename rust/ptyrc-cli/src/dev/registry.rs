@@ -15,9 +15,6 @@ use std::process::ExitCode;
 #[derive(Subcommand)]
 pub enum RegistryDev {
     /// Build a registry's index.json, and its page
-    #[command(after_help = "\
-Each pointer of DIR/apps, each listed commit fetched and checked, its
-manifest read; with --html, the static page from it.")]
     Index {
         /// The registry's directory, holding apps/
         dir: PathBuf,
@@ -32,9 +29,7 @@ manifest read; with --html, the static page from it.")]
         title: String,
     },
     /// Check a change to a registry, BASE to HEAD
-    #[command(after_help = "\
-Pointer files only, each where its origin says; each new commit passes
-`dev check`; a tier above untested set by one who may. Status 1 if a problem.")]
+    #[command(after_help = "Status 1 if a problem.")]
     RegistryCheck {
         /// The commit merged into, as git names it
         base: String,

@@ -66,7 +66,7 @@ pub struct Common {
 enum Verb {
     /// Wrap a program: it runs as before, piloted
     #[command(
-        after_help = "Options of `run` come first; `--` before a program that starts with `-`.\nWithout an answer of the host: --host-fg #e5e5e5, --host-bg #000000."
+        after_help = "Options of `run` come first; `--` before a program that starts with `-`."
     )]
     Run(Run),
     /// List sessions
@@ -171,7 +171,7 @@ enum Verb {
     Debug(verbs::Debug),
     /// Print events, one JSON object per line
     #[command(
-        after_help = "Topics: screen, cursor, frames, text, idle, draw, input, mouse, hover, size,\ncolors, widgets, apps, move, exit.\n--snapshot: of cursor, frames, idle, size and widgets."
+        after_help = "Topics: screen, cursor, frames, text, idle, draw, input, size, widgets..."
     )]
     Events {
         /// Topics [default: all but mouse, hover and move]

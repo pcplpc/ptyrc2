@@ -83,9 +83,7 @@ enum Verb {
     /// List the frames on screen and the apps on each
     Frames,
     /// Print what an app wrote on stderr
-    #[command(
-        after_help = "To a terminal, as glyphs only: a control character a space, a hidden one\ndropped, the line ends kept. To a pipe, as written."
-    )]
+    #[command(after_help = "To a terminal, as glyphs only; to a pipe, as written.")]
     Log {
         /// An id or a name
         app: String,

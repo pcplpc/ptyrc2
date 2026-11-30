@@ -40,9 +40,7 @@ pub enum Store {
     #[command(after_help = "Matched in the origin, id, summary and description.")]
     Search { word: String },
     /// Fetch the registries now
-    #[command(after_help = "\
-`add`, `update`, `search` and `ls -a` fetch by themselves: a registry
-server when its copy is a minute old, a git registry when a day old.")]
+    #[command(after_help = "`add`, `update`, `search` and `ls -a` fetch by themselves.")]
     Sync,
     /// The registries of store.toml: ls, add, rm
     #[command(subcommand)]
@@ -51,9 +49,7 @@ server when its copy is a minute old, a git registry when a day old.")]
 }
 
 #[derive(Args)]
-#[command(after_help = "\
-The registries: those of store.toml; without one, store.ptyrc.top.
-`*` marks an installed app; `ptyrc store add NAME` installs one.")]
+#[command(after_help = "`*` marks an installed app; `ptyrc store add NAME` installs one.")]
 pub struct Ls {
     /// The apps the registries list, not the installed ones
     #[arg(short, long)]
@@ -68,9 +64,6 @@ pub enum RegistryVerb {
     /// List the registries, in order: name, source, when fetched
     Ls,
     /// Add a registry, last
-    #[command(after_help = "\
-URL or DIR: a git repository, fetched. With --path, a directory read
-as it is. With --api, a registry server.")]
     Add {
         name: String,
         #[arg(value_name = "URL|DIR")]
@@ -87,17 +80,7 @@ as it is. With --api, a registry server.")]
 }
 
 #[derive(Args)]
-#[command(after_help = "\
-NAME, HOST/NAME      an app of a registry server (`ptyrc store ls -a`);
-                     NAME alone: the first registry that lists it
-host/owner/repo[#path], https://...
-                     an app in a git repository
-/dir, ./dir          one in a git repository here
-@REF                 that version, not the one picked
-
-Picked: the version the registry vouches for best; else the head.
---force on a Rust app built without an OS profile: its sources may
-read any file of yours during the build.")]
+#[command(after_help = "ORIGIN: host/owner/repo[#path], https://..., or /dir; @REF: that version.")]
 pub struct Add {
     /// A name of `store ls -a`, or a git origin
     #[arg(value_name = "NAME|ORIGIN[@REF]")]
@@ -135,10 +118,6 @@ pub struct Rm {
 }
 
 #[derive(Args)]
-#[command(after_help = "\
-Each takes the version `store add` would pick now.
---force on a Rust app built without an OS profile: its sources may
-read any file of yours during the build.")]
 pub struct Update {
     #[arg(value_name = "ID|ORIGIN")]
     names: Vec<String>,

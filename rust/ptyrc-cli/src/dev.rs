@@ -115,9 +115,6 @@ pub enum Dev {
         args: Vec<String>,
     },
     /// Print the registry's pointer file for the app at DIR
-    #[command(after_help = "\
-The origin from the git remote, the manifest's path, the head commit as
-`untested`.")]
     Entry {
         /// The app's directory, in a git repository [default: .]
         dir: Option<PathBuf>,
@@ -153,9 +150,7 @@ The origin from the git remote, the manifest's path, the head commit as
         force: bool,
     },
     /// Print what the driver's probe answers now, as JSON
-    #[command(after_help = "\
-A fixture for `dev test --probe git=FILE.json` (or system=). git: `days` in
-UTC. system: a second sample a second after the first.")]
+    #[command(after_help = "A fixture for `dev test --probe git=FILE.json` (or system=).")]
     Probe {
         /// git or system
         #[arg(value_parser = ["git", "system"])]
@@ -177,39 +172,16 @@ UTC. system: a second sample a second after the first.")]
 }
 
 /// After the options of `dev test --help`.
-const TEST_NOTES: &str = "\
-Printed: the screen at each time of --at, then the requests refused or
-lowered, the permissions lacking, the limits met, the end; the log on stderr.
-The same run every time. A Rust app is built first. The app holds what its
-manifest declares for the run.
-
-A flag of dev test before `--` is its own; the app's options go after.
---unit [FILE], --cases [NAME...]: status 1 when one fails. A case: the words
-after `ptyrc dev test .` in tests/CASE.args, the report in tests/CASE.txt.
-
-Also, as ptyrc-box takes them: --file NAME=PATH (ARG#N: the Nth value of
-[args]), --clock ISO, --zone NAME, --storage DIR, --probe git=FILE.json,
---pointer, --click, --press, --release T:X,Y, --focus T:TAG, --paste T:TEXT,
---resize T:CxR. T: milliseconds, or 500ms, 2s.";
+const TEST_NOTES: &str = "A flag of dev test before `--` is its own; the app's options go after.";
 
 /// After the options of `dev run --help`.
-const RUN_NOTES: &str = "\
-The app runs as your own client; the log on stderr; Ctrl-C ends it.
-The frame: --frame, else `[app] frame`, else `active`.";
+const RUN_NOTES: &str = "The log on stderr; Ctrl-C ends it.";
 
 /// After the options of `dev push --help`.
-const PUSH_NOTES: &str = "\
-Each app is checked, a Rust app built (when rustc is there), the files it
-uses packed (`left out: ...` names the others), pushed. Then
-`ptyrc store add HOST/NAME` installs it. The first push of a name answers
-its token, kept in tokens.toml.
---dry-run: status 0 when each is the registry's latest; 3 otherwise.";
+const PUSH_NOTES: &str = "Then `ptyrc store add HOST/NAME` installs it.";
 
 /// After the options of `dev vet --help`.
-const VET_NOTES: &str = "\
-Status 0: valid; 1: the app's fault, a line each on stderr; 2: usage;
-3: not vetted here (no rustc or its target, no OS profile without --force,
-an I/O error).";
+const VET_NOTES: &str = "Status 0: valid; 1: the app's fault; 3: not vetted here.";
 
 pub fn dev(common: &Common, verb: Dev) -> Result<ExitCode, Fail> {
     let here = |dir: Option<PathBuf>| dir.unwrap_or_else(|| ".".into());

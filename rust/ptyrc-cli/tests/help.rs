@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The help of every verb fits 80 columns, `-h` as `--help`.
+//! The help of every verb fits 80 columns, `-h` as `--help`; the note
+//! after its options, one line.
 
 use std::process::Command;
 
@@ -36,6 +37,11 @@ fn walk(path: &mut Vec<String>, long: &mut Vec<String>, seen: &mut usize) {
         for line in text.lines().filter(|l| l.chars().count() > WIDTH) {
             long.push(format!("ptyrc {} {flag}: {line}", path.join(" ")));
         }
+    }
+    // A note after the options: a line, no more (the root: its flow).
+    let note = full.lines().skip_while(|l| !l.contains("--json")).skip(1);
+    if !path.is_empty() && note.filter(|l| !l.is_empty()).count() > 1 {
+        long.push(format!("ptyrc {}: a note of several lines", path.join(" ")));
     }
     for verb in verbs(&full) {
         path.push(verb);
