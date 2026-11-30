@@ -215,6 +215,11 @@ ASKS: dict[str, Asks] = {
         }
     ),
     "marks": Asks({"front": "the matches tinted over the text; the counts"}),
+    "minimap": Asks(
+        options={
+            "--demo": {"keys-send": "up and down typed into the program, to scroll it"}
+        }
+    ),
     "monitor": Asks(
         {
             "probe-system": "the processes, the sessions, the machine",

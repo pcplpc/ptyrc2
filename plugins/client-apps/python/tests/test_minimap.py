@@ -308,3 +308,17 @@ def test_hover(hosted: tuple[Any, Pilot]) -> None:
     finally:
         thread.join()
     assert status == [0]
+
+
+def test_demo() -> None:
+    span = minimap.cycle()
+    every = minimap.demo_keys(0, span)
+    assert every.count("down") * 2 == len(every) == sum(n for _, n in minimap.DEMO)
+    assert minimap.demo_keys(0, minimap.PAUSE) == []
+    assert minimap.demo_keys(minimap.PAUSE, minimap.PAUSE + 1) == ["down"]
+    split = [k for t in range(0, 3 * span, 33) for k in minimap.demo_keys(t, t + 33)]
+    assert split == minimap.demo_keys(0, -(-3 * span // 33) * 33)
+    assert minimap.demo_keys(span, 2 * span) == every
+    assert minimap.demo_keys(5, 5) == []
+    assert minimap.options(["--demo", "-a"]).demo
+    assert not minimap.options(["-a"]).demo

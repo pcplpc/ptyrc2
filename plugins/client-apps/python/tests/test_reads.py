@@ -48,6 +48,8 @@ POINTER_TOPICS = {"mouse": "clicks", "hover": "pointer"}
 #: Named keys that are not text: a grab of these alone is `keys-arrows`.
 NOT_TEXT = {"up", "down", "left", "right", "home", "end", "pageup", "pagedown"}
 NOT_TEXT |= {"insert", "delete"} | {f"f{n}" for n in range(1, 13)}
+#: Keys that move: `input.send` of these alone is `keys-send`.
+MOVES = {"up", "down", "left", "right", "home", "end", "pageup", "pagedown"}
 #: Options of the user's hand (`plan/store-model.md`, principle 4).
 USER_HAND = {"--front"}
 
@@ -71,6 +73,7 @@ OPTIONS: list[tuple[str, list[str]]] = [
     ("gallery", ["--dir", "{dir}"]),
     ("life", ["--cursor"]),
     ("marks", ["--no-hud", "food"]),
+    ("minimap", ["--demo"]),
     ("pace", ["--save", "{tmp}/counts.json"]),
     ("sand", ["--bomb", "--now"]),
     ("snake", ["--grab"]),
@@ -135,6 +138,7 @@ def test_declares() -> None:
     assert list(flower["permissions"]) == ["shape", "words", "front"]
     assert names("flower", "-a") == ["shape", "words", "text", "front"]
     assert names("pace") == ["shape", "text", "keys-read", "clock"]
+    assert names("minimap", "--demo") == ["shape", "text", "keys-send"]
     assert names("timer", "5m", "--click") == []
     # Words it cannot parse: the options as written.
     assert names("ask", "--front") == []
@@ -229,7 +233,11 @@ def needs(sent: list[tuple[str, dict[str, Any]]], args: list[str]) -> set[str]:
     drawn = {"draw.put", "draw.ext"}
     behind = any(m in drawn and not front(p) for m, p in sent)
     for method, params in sent:
-        if method not in OPEN | TEXT | SHAPE | LAYOUT:
+        keys = params.get("keys") or []
+        if method == "input.send" and set(params) == {"keys"} and keys:
+            moves = all(k in MOVES for k in keys)
+            out.add("keys-send" if moves else "never input.send")
+        elif method not in OPEN | TEXT | SHAPE | LAYOUT:
             out.add(f"never {method}")
         if method == "input.grab":
             keys = params.get("keys") or []

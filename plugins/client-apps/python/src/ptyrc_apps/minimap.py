@@ -4,6 +4,7 @@
     ptyrc run less server.log        # or vim, man, a pane of tmux
     ptyrc-app minimap
     ptyrc-app minimap -a --mark 'TODO|FIXME' --mark ERROR
+    ptyrc-app minimap --demo         # scrolls the program, for a recording
     ptyrc-app minimap --print 10x16 --file README.md
 
 What it shows:
@@ -19,6 +20,8 @@ What it shows:
   period.
 - A widget: a column of one width, the driver picks the height, of
   those the text needs: the tag is declared again as it grows.
+- `--demo`: up and down typed into the program on a fixed cycle
+  (`DEMO`), for a recording; `keys-send`.
 """
 
 from __future__ import annotations
@@ -38,10 +41,15 @@ from . import _cli, _widgets
 from .marks import INKS
 
 __all__ = [
+    "DEMO",
     "HEIGHTS",
+    "KEY_MS",
+    "PAUSE",
     "WIDTH",
     "Doc",
     "Look",
+    "cycle",
+    "demo_keys",
     "face",
     "framed",
     "heights",
@@ -66,6 +74,30 @@ EDITED, VISITED, BOTH = (208, 172, 130), (75, 68, 60), (213, 170, 133)
 SETTLE = 0.03  # seconds of silence that end a burst of changes
 BURST = 0.2  # seconds a burst may last before a look
 TIP = 48  # cells of a tip, at most
+KEY_MS = 80  # ms between two keys of --demo
+PAUSE = 900  # ms of rest before each run of keys
+#: The cycle of --demo: runs of one key, each after `PAUSE`; as many up
+#: as down.
+DEMO = (("down", 12), ("up", 5), ("down", 3), ("up", 10))
+
+
+def cycle() -> int:
+    """ms of one cycle of `DEMO`."""
+    return sum(PAUSE + n * KEY_MS for _, n in DEMO)
+
+
+def demo_keys(start: int, end: int) -> list[str]:
+    """The keys of --demo due in `[start, end)`, ms since it began."""
+    span, keys = cycle(), []
+    for c in range(start // span, max(end - 1, 0) // span + 1):
+        t = c * span
+        for key, n in DEMO:
+            t += PAUSE
+            for _ in range(n):
+                if start <= t < end:
+                    keys.append(key)
+                t += KEY_MS
+    return keys
 
 
 @dataclass(frozen=True)
@@ -453,12 +485,30 @@ def live(
         tell()
 
     end = None if seconds is None else clock.monotonic() + seconds
+    # --demo: when it began, the ms of keys typed; None: no demo.
+    demo: list[float] | None = [clock.monotonic(), 0] if args.demo else None
+
+    def type_demo(now: float) -> None:
+        nonlocal demo
+        if demo is None:
+            return
+        to = int((now - demo[0]) * 1000)
+        keys, demo[1] = demo_keys(int(demo[1]), to), to
+        if not keys:
+            return
+        try:
+            pilot.keys(*keys)
+        except PtyrcError as exc:
+            print(f"minimap: --demo: {exc}", file=sys.stderr)
+            demo = None
+
     sent: tuple[object, ...] = ()
     dirty, since = False, 0.0  # a burst of changes, and when it began
     while True:
         now = clock.monotonic()
         if end is not None and now >= end:
             return
+        type_demo(now)
         if dirty and now >= since + BURST:
             dirty = False
             read()
@@ -473,6 +523,7 @@ def live(
         warm = look.heat and (chart.doc.edited or chart.doc.visited)
         waits = [SETTLE if dirty else look.fade / 6 if warm else None]
         waits.append(None if end is None else end - now)
+        waits.append(None if demo is None else KEY_MS / 1000)
         left = min((w for w in waits if w is not None), default=None)
         event = pilot.event(timeout=None if left is None else max(0.0, left))
         if event is None:
@@ -581,6 +632,12 @@ def options(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=60.0,
         metavar="SECONDS",
         help="a heat lasts SECONDS [default: 60]",
+    )
+    out.add_argument(
+        "--demo",
+        action="store_true",
+        help="up and down typed into the program, a few lines each way, "
+        "again and again: a recording",
     )
     out.add_argument(
         "--print",
