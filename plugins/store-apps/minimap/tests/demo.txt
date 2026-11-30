@@ -1,0 +1,30 @@
+--- 3500 ms
+line 1 word
+line 2 word word
+line 3 word word word                                            ╭────────────╮
+line 4 word word word word                                       │⣿⣷⣤⡀        │
+line 5 word word word word word                                  │⣿⣿⣿⣿⣦⣄      │
+line 6 word word word word word word                             │⡿⠦⠄         │
+line 7 word word word word word word word                        │            │
+line 8 word word word word word word word word                   ╰──────── 12 ╯
+line 9
+line 10 word
+line 11 word word
+:
+typed at 993 ms: down
+typed at 1073 ms: down
+typed at 1153 ms: down
+typed at 1233 ms: down
+typed at 1313 ms: down
+typed at 1393 ms: down
+typed at 1473 ms: down
+typed at 1553 ms: down
+typed at 1633 ms: down
+typed at 1713 ms: down
+typed at 1793 ms: down
+typed at 1873 ms: down
+typed at 2833 ms: up
+typed at 2913 ms: up
+typed at 2993 ms: up
+typed at 3073 ms: up
+typed at 3153 ms: up

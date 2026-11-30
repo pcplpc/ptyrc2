@@ -18,6 +18,7 @@ random = [[], ["-a"]]
 shape = "the ink of the text the frame remembers, drawn small; the view, the cursor"
 text = "the line under the pointer told beside the map; comments (-n); without it, the map alone"
 front = "the line under the pointer, over the text"
+keys-send = "with --demo: up and down typed into the program, to scroll it for a recording"
 
 [options]
 cursor = { type = "bool", default = false, short = "c", doc = "the line of the cursor" }
@@ -25,5 +26,6 @@ heat = { type = "bool", default = false, short = "H", doc = "a hue for the lines
 notes = { type = "bool", default = false, short = "n", doc = "comments in green" }
 all = { type = "bool", default = false, short = "a", doc = "-c -H -n" }
 mark = { type = "pattern", list = true, regex = true, doc = "a regular expression: its lines in a colour; may be repeated" }
+demo = { type = "bool", default = false, needs = ["keys-send"], doc = "up and down typed into the program, a few lines each way, again and again: a recording" }
 width = { type = "int", default = 12, min = 2, max = 40, doc = "cells across" }
 fade = { type = "float", default = 60.0, doc = "a heat lasts SECONDS, more than 0" }

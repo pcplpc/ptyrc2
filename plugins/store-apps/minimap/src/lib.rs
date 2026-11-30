@@ -13,6 +13,8 @@
 //! - A widget a column `--width` wide, of the heights the text needs:
 //!   declared again as it grows. The pointer on it: the line there told
 //!   beside it, in front.
+//! - `--demo`: up and down typed into the program on a fixed cycle
+//!   (`DEMO`), for a recording; `keys-send`.
 
 pub mod map;
 
@@ -30,12 +32,47 @@ pub const BURST: u64 = 200;
 pub const TIP: usize = 48;
 const TAG: &str = "minimap";
 
+/// ms between two keys of `--demo`.
+pub const KEY_MS: u64 = 80;
+/// ms of rest before each run of keys.
+pub const PAUSE: u64 = 900;
+/// The cycle of `--demo`: runs of one key, each after `PAUSE`; as many
+/// up as down.
+pub const DEMO: &[(&str, u32)] = &[("down", 12), ("up", 5), ("down", 3), ("up", 10)];
+
+/// ms of one cycle of `DEMO`.
+pub fn cycle() -> u64 {
+    DEMO.iter()
+        .map(|&(_, n)| PAUSE + u64::from(n) * KEY_MS)
+        .sum()
+}
+
+/// The keys of `--demo` due in `[from, to)`, ms since it began.
+pub fn demo_keys(from: u64, to: u64) -> Vec<&'static str> {
+    let len = cycle();
+    let mut keys = Vec::new();
+    for c in from / len..=to.saturating_sub(1) / len {
+        let mut t = c * len;
+        for &(key, n) in DEMO {
+            t += PAUSE;
+            for _ in 0..n {
+                if (from..to).contains(&t) {
+                    keys.push(key);
+                }
+                t += KEY_MS;
+            }
+        }
+    }
+    keys
+}
+
 /// The options of `init`, `--all` spread.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     pub look: Look,
     pub marks: Vec<String>,
     pub width: u32,
+    pub demo: bool,
 }
 
 impl Options {
@@ -59,6 +96,7 @@ impl Options {
             },
             marks,
             width: args["width"].as_u64().unwrap_or(12) as u32,
+            demo: args["demo"] == true,
         })
     }
 }
@@ -347,6 +385,8 @@ struct Minimap {
     offered: Vec<(u32, u32)>,
     titled: String,
     asked: u32,
+    /// `--demo`: the tick it began at, the ms of keys sent.
+    demo: Option<(Option<u64>, u64)>,
 }
 
 fn failed(e: Error) {
@@ -365,11 +405,31 @@ impl Minimap {
     fn rest(&mut self) {
         let d = &self.st.doc;
         let warm = self.st.look.heat && !(d.edited.is_empty() && d.visited.is_empty());
-        self.period(if warm {
-            (self.st.look.fade * 1000.0 / 6.0) as u32
-        } else {
-            0
-        });
+        let ms = match (warm, self.demo.is_some()) {
+            (_, true) => KEY_MS as u32,
+            (true, false) => (self.st.look.fade * 1000.0 / 6.0) as u32,
+            (false, false) => 0,
+        };
+        self.period(ms);
+    }
+
+    /// The keys of `--demo` due by `now_ms`, typed. Refused: the demo
+    /// ends.
+    fn type_demo(&mut self, now_ms: u64) {
+        let Some((start, sent)) = &mut self.demo else {
+            return;
+        };
+        let from = *start.get_or_insert(now_ms);
+        let to = now_ms - from;
+        let keys = demo_keys(*sent, to);
+        *sent = to;
+        if keys.is_empty() {
+            return;
+        }
+        if let Err(e) = call("input.send", json!({ "keys": keys })) {
+            log(&format!("minimap: --demo: {e}"));
+            self.demo = None;
+        }
     }
 
     /// The doc read again; the widget declared again when the text wants
@@ -403,6 +463,7 @@ impl Minimap {
     }
 
     fn tick(&mut self, now_ms: u64) -> Result<(), Error> {
+        self.type_demo(now_ms);
         let now = now_ms as f64 / 1000.0;
         for y in self.edited.drain(..) {
             self.st.doc.edited.insert(y, now);
@@ -473,6 +534,7 @@ impl App for Minimap {
         let frame = json!(manifest().and_then(|m| m.frame).unwrap_or(0));
         // Below `text` the lines are shapes: no comment, no tip.
         let text = manifest().is_none_or(|m| m.sees("text"));
+        let demo = o.demo.then_some((None, 0));
         let mut st = State::new(o, frame.clone());
         st.look.notes &= text;
         st.tips = text;
@@ -526,6 +588,7 @@ impl App for Minimap {
             offered,
             titled: String::new(),
             asked: SETTLE as u32,
+            demo,
         }
     }
 

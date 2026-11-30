@@ -11,7 +11,7 @@ use crate::map::{
     BOTH, CODE, CURSOR, Doc, EDITED, GROUND, HEIGHTS, INKS, Look, NOTE, VISITED, face, heights,
     inks, line_at, scale, title,
 };
-use crate::{Options, View, merge, tip_at, tip_text};
+use crate::{DEMO, KEY_MS, Options, PAUSE, View, cycle, demo_keys, merge, tip_at, tip_text};
 
 fn plain(rows: &[Vec<Run>]) -> Vec<String> {
     rows.iter()
@@ -435,4 +435,27 @@ fn test_twin() {
         count += 1;
     }
     assert!(count > 1000, "{count} faces");
+}
+
+#[test]
+fn test_demo() {
+    let len = cycle();
+    let all = demo_keys(0, len);
+    let downs = all.iter().filter(|k| **k == "down").count();
+    assert_eq!(downs * 2, all.len(), "as many up as down");
+    assert_eq!(all.len() as u32, DEMO.iter().map(|d| d.1).sum::<u32>());
+    assert!(demo_keys(0, PAUSE).is_empty());
+    assert_eq!(demo_keys(PAUSE, PAUSE + 1), ["down"]);
+    assert_eq!(demo_keys(PAUSE, PAUSE + 3 * KEY_MS), ["down"; 3]);
+    // Split anywhere, the same keys.
+    let split: Vec<_> = (0..3 * len)
+        .step_by(33)
+        .flat_map(|t| demo_keys(t, t + 33))
+        .collect();
+    assert_eq!(split, demo_keys(0, (3 * len).div_ceil(33) * 33));
+    assert_eq!(demo_keys(len, 2 * len), all);
+    assert!(demo_keys(5, 5).is_empty());
+    let o = Options::of(&json!({"demo": true, "all": true})).unwrap();
+    assert!(o.demo);
+    assert!(!Options::of(&json!({"all": true})).unwrap().demo);
 }

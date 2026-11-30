@@ -1,0 +1,3 @@
+# --demo: up and down typed on the cycle of DEMO; no program, the
+# screen stands.
+--size 80x12 --for 3500ms --at 3500ms --screen tests/page.screen --demo
