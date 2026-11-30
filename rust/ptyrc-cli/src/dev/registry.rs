@@ -15,9 +15,9 @@ use std::process::ExitCode;
 #[derive(Subcommand)]
 pub enum RegistryDev {
     /// Build a registry's index.json, and its page
-    ///
-    /// Each pointer of DIR/apps, each listed commit fetched and checked,
-    /// its manifest read; with --html, the static page from it.
+    #[command(after_help = "\
+Each pointer of DIR/apps, each listed commit fetched and checked, its
+manifest read; with --html, the static page from it.")]
     Index {
         /// The registry's directory, holding apps/
         dir: PathBuf,
@@ -32,10 +32,9 @@ pub enum RegistryDev {
         title: String,
     },
     /// Check a change to a registry, BASE to HEAD
-    ///
-    /// Pointer files only, each where its origin says; each new commit
-    /// passes `dev check`; a tier above untested set by one who may.
-    /// Status 1 if a problem.
+    #[command(after_help = "\
+Pointer files only, each where its origin says; each new commit passes
+`dev check`; a tier above untested set by one who may. Status 1 if a problem.")]
     RegistryCheck {
         /// The commit merged into, as git names it
         base: String,
@@ -44,7 +43,7 @@ pub enum RegistryDev {
         /// Who proposes the change
         #[arg(long)]
         author: String,
-        /// Who may set a tier: `NAME [tested|approved]` per line
+        /// Who may set a tier: a line `NAME [tested|approved]`
         #[arg(long, value_name = "FILE")]
         maintainers: Option<PathBuf>,
         /// The registry's git repository [default: .]

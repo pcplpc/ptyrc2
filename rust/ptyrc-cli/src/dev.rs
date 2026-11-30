@@ -23,8 +23,7 @@ use std::process::{Command, ExitCode, Stdio};
 #[allow(clippy::large_enum_variant)]
 pub enum Dev {
     /// Write a new app at NAME, in a git repository
-    ///
-    /// Written: the manifest, the app, a test, the licence, AGENTS.md.
+    #[command(after_help = "Written: the manifest, the app, a test, the licence, AGENTS.md.")]
     New {
         /// The directory to create; its last part is the app's id
         name: PathBuf,
@@ -33,38 +32,20 @@ pub enum Dev {
         rust: bool,
     },
     /// Check an app as the install does
-    ///
-    /// Every problem, with its hint. Status 1 if any.
+    #[command(after_help = "Every problem, with its hint. Status 1 if any.")]
     Check {
         /// The app's directory [default: .]
         dir: Option<PathBuf>,
     },
     /// Run the app headless; print its screens
-    ///
-    /// The screen at each time of --at as text, then the requests
-    /// refused or lowered, the permissions lacking, the limits met, the
-    /// end. The log on stderr. The same run every time. A Rust app is
-    /// built first, as the store builds it.
-    ///
-    /// The app holds what its manifest declares for the run: a
-    /// permission an option needs, only with that option given.
-    ///
-    /// A flag of dev test before `--` is its own; an app's option of the
-    /// same name goes after.
-    ///
-    /// Also, as ptyrc-box takes them: --file NAME=PATH (NAME a file
-    /// option, or ARG#N, the Nth value of [args], from 0), --clock ISO,
-    /// --zone NAME, --storage DIR (a file a key), --probe git=FILE.json
-    /// (from `ptyrc dev probe git`), --pointer, --click, --press,
-    /// --release T:X,Y, --focus T:TAG, --paste T:TEXT, --resize T:CxR.
-    #[command(allow_hyphen_values = true)]
+    #[command(allow_hyphen_values = true, after_help = TEST_NOTES)]
     Test {
         /// The app's directory [default: .]
         dir: Option<PathBuf>,
         /// Screen size, COLSxROWS [default: 80x24]
         #[arg(long, value_name = "CxR")]
         size: Option<String>,
-        /// Session time the run lasts: 1500, 1.5s [default: 1s]
+        /// Session time of the run: 1500, 1.5s [default: 1s]
         #[arg(long = "for", value_name = "T")]
         duration: Option<String>,
         /// Times of the screens shown [default: the end]
@@ -73,82 +54,43 @@ pub enum Dev {
         /// Seed of the random numbers [default: 1]
         #[arg(long, value_name = "N")]
         seed: Option<u64>,
-        /// A tape played under the app; its size is the screen's
-        ///
-        /// A tape of `ptyrc run --record`, in session time.
+        /// A tape (`ptyrc run --record`) under the app
         #[arg(long, value_name = "FILE", conflicts_with_all = ["screen", "size"])]
         tape: Option<PathBuf>,
-        /// A text file as the program's screen, from T on; repeatable
-        ///
-        /// T: a session time [default: 0].
+        /// A text file as the screen, from T on; repeatable
         #[arg(long, value_name = "[T:]FILE")]
         screen: Vec<String>,
-        /// Under each screen, a grid of its styles, and the legend
+        /// Under each screen, a grid of its styles
         #[arg(long)]
         styles: bool,
-        /// The wall time of ticks and events; a slow one: status 1
-        ///
-        /// A line for each tick or event over tick-ms (50 ms), its host
-        /// calls counted in: `slow at T ms: tick, X ms`, `slow at T ms:
-        /// event TOPIC, X ms`; a last line of counts, mean and max. Not
-        /// in the report by default: it is not the same twice. --json:
-        /// always, as `ticks`, `tick_ms`, `events`, `event_ms`, `slow`.
-        /// Run alone, on a quiet machine, with the release runner.
+        /// Wall time of ticks, events; a slow one: status 1
         #[arg(long)]
         timing: bool,
-        /// Write the storage at the end into DIR, a file a key
-        ///
-        /// DIR then holds that and no other key; --storage DIR reads it
-        /// in a second run. May be the DIR of --storage.
+        /// Write the storage at the end to DIR, a file a key
         #[arg(long, value_name = "DIR")]
         storage_out: Option<PathBuf>,
-        /// Run the unit tests of a script [default FILE: tests.js]
-        ///
-        /// The exports `test_*` of FILE, a script of the app. No screen,
-        /// no session; `asset.*` from `[app] assets`. Status 1 when one
-        /// fails.
+        /// The unit tests of a script: `test_*` of tests.js
         #[arg(long, value_name = "FILE", num_args = 0..=1, default_missing_value = "tests.js")]
         unit: Option<String>,
-        /// Run the cases of the tree, tests/*.args; or those named
-        ///
-        /// A tests/CASE.args holds the words after `ptyrc dev test .`
-        /// (white space, `#` comments); its report is compared with
-        /// tests/CASE.txt. A line a case, a diff for a failure; status 1
-        /// when one fails. A value of an option refused (status 2,
-        /// `ptyrc: --NAME: WHY` on stderr): the report is that line. The
-        /// cases run at once, a Rust app built once before.
+        /// The cases, tests/*.args; or those named
         #[arg(long, value_name = "NAME", num_args = 0.., conflicts_with = "unit")]
         cases: Option<Vec<String>>,
-        /// With --cases: write each CASE.txt from the run
-        ///
-        /// Read the diff first.
+        /// --cases: write each CASE.txt; read the diff first
         #[arg(long, requires = "cases")]
         bless: bool,
-        /// An option of the manifest's [options]; repeatable
+        /// An option of the app; repeatable
         #[arg(long = "arg", value_name = "NAME=VALUE")]
         args: Vec<String>,
         /// Permissions declared, denied for this run
-        ///
-        /// Answered as the driver answers a no: lowered, or `denied`.
         #[arg(long, value_name = "NAME,...")]
         deny: Vec<String>,
         /// An event at session time T, to a topic subscribed
-        ///
-        /// `mouse` names its sprite: `sprite`, the id `draw.put`
-        /// answered or the `sprite` of a widget's info (`widget.list`);
-        /// headless, ids count from 1 in the order drawn, a widget's
-        /// sprite with them. --click T:X,Y needs no id (no wheel).
         #[arg(long = "event", value_name = "T:TOPIC:JSON")]
         events: Vec<String>,
         /// A key of the keyboard at session time T
-        ///
-        /// To the app when it grabbed the keyboard; else to the program,
-        /// and `input {bytes}` to the app with keys-read.
         #[arg(long = "key", value_name = "T:KEY")]
         keys: Vec<String>,
         /// The app's options, as `ptyrc app` takes them
-        ///
-        /// --NAME VALUE, --NAME, --no-NAME; after `--`, or here.
         #[arg(
             value_name = "OPTION",
             trailing_var_arg = true,
@@ -157,22 +99,14 @@ pub enum Dev {
         options: Vec<String>,
     },
     /// Run the app in a live session; restart it on a change
-    ///
-    /// The app runs as the user's own client, and is started again when
-    /// a file of DIR changes. The log on stderr; Ctrl-C ends it, the app
-    /// stopped first. The frame told at `init`: --frame, else `[app]
-    /// frame`, else `active`, resolved by the session.
+    #[command(after_help = RUN_NOTES)]
     Run {
-        /// No call late, the app never paused (a recording); before DIR
-        ///
-        /// Whatever the load; the bounds that end the app stay.
+        /// No call late, the app never paused; before DIR
         #[arg(long)]
         untimed: bool,
         /// The app's directory [default: .]
         dir: Option<PathBuf>,
-        /// The app's options, as `ptyrc app` takes them
-        ///
-        /// --NAME VALUE, --NAME, --no-NAME; NAME=VALUE.
+        /// The app's options: --NAME VALUE, or NAME=VALUE
         #[arg(
             value_name = "OPTION",
             trailing_var_arg = true,
@@ -181,26 +115,21 @@ pub enum Dev {
         args: Vec<String>,
     },
     /// Print the registry's pointer file for the app at DIR
-    ///
-    /// The origin from the git remote, the manifest's path, the head
-    /// commit as `untested`.
+    #[command(after_help = "\
+The origin from the git remote, the manifest's path, the head commit as
+`untested`.")]
     Entry {
         /// The app's directory, in a git repository [default: .]
         dir: Option<PathBuf>,
-        /// The remote of the origin [default: origin, else the only one]
+        /// The origin's remote [default: origin, else the only one]
         #[arg(long, value_name = "NAME")]
         remote: Option<String>,
     },
     /// Publish apps to a registry server: no git, no account
-    ///
-    /// Each app is checked (text only), a Rust app built when rustc is
-    /// there, the files the app uses packed (`left out: ...` names the
-    /// others) and pushed; then `ptyrc store add HOST/NAME` installs it.
-    /// The first push of a name answers its token, kept in tokens.toml.
+    #[command(after_help = PUSH_NOTES)]
     Push(push::PushArgs),
     /// Build the Rust app at DIR as the store does
-    ///
-    /// A script app: status 2.
+    #[command(after_help = "A script app: status 2.")]
     Build {
         /// The app's directory [default: .]
         dir: Option<PathBuf>,
@@ -212,15 +141,11 @@ pub enum Dev {
         force: bool,
     },
     /// Vet an app as a registry server's builder does
-    ///
-    /// The check of dev check, text only, no file the app does not use,
-    /// a Rust app built. Status 0: valid; 1: the app's fault, a line
-    /// each on stderr; 2: usage; 3: not vetted here (no rustc or its
-    /// target, no OS profile without --force, an I/O error).
+    #[command(after_help = VET_NOTES)]
     Vet {
         /// The app's directory [default: .]
         dir: Option<PathBuf>,
-        /// A Rust app's module, written by a rename; required for one
+        /// A Rust app's module; required for one
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
         /// Build without an OS profile, as `dev build --force`
@@ -228,10 +153,9 @@ pub enum Dev {
         force: bool,
     },
     /// Print what the driver's probe answers now, as JSON
-    ///
-    /// A fixture for `dev test --probe git=FILE.json` (or system=).
-    /// git: the repository holding DIR, `days` in UTC (headless --zone
-    /// by default). system: a second sample a second after the first.
+    #[command(after_help = "\
+A fixture for `dev test --probe git=FILE.json` (or system=). git: `days` in
+UTC. system: a second sample a second after the first.")]
     Probe {
         /// git or system
         #[arg(value_parser = ["git", "system"])]
@@ -251,6 +175,41 @@ pub enum Dev {
     #[command(flatten)]
     Registry(registry::RegistryDev),
 }
+
+/// After the options of `dev test --help`.
+const TEST_NOTES: &str = "\
+Printed: the screen at each time of --at, then the requests refused or
+lowered, the permissions lacking, the limits met, the end; the log on stderr.
+The same run every time. A Rust app is built first. The app holds what its
+manifest declares for the run.
+
+A flag of dev test before `--` is its own; the app's options go after.
+--unit [FILE], --cases [NAME...]: status 1 when one fails. A case: the words
+after `ptyrc dev test .` in tests/CASE.args, the report in tests/CASE.txt.
+
+Also, as ptyrc-box takes them: --file NAME=PATH (ARG#N: the Nth value of
+[args]), --clock ISO, --zone NAME, --storage DIR, --probe git=FILE.json,
+--pointer, --click, --press, --release T:X,Y, --focus T:TAG, --paste T:TEXT,
+--resize T:CxR. T: milliseconds, or 500ms, 2s.";
+
+/// After the options of `dev run --help`.
+const RUN_NOTES: &str = "\
+The app runs as your own client; the log on stderr; Ctrl-C ends it.
+The frame: --frame, else `[app] frame`, else `active`.";
+
+/// After the options of `dev push --help`.
+const PUSH_NOTES: &str = "\
+Each app is checked, a Rust app built (when rustc is there), the files it
+uses packed (`left out: ...` names the others), pushed. Then
+`ptyrc store add HOST/NAME` installs it. The first push of a name answers
+its token, kept in tokens.toml.
+--dry-run: status 0 when each is the registry's latest; 3 otherwise.";
+
+/// After the options of `dev vet --help`.
+const VET_NOTES: &str = "\
+Status 0: valid; 1: the app's fault, a line each on stderr; 2: usage;
+3: not vetted here (no rustc or its target, no OS profile without --force,
+an I/O error).";
 
 pub fn dev(common: &Common, verb: Dev) -> Result<ExitCode, Fail> {
     let here = |dir: Option<PathBuf>| dir.unwrap_or_else(|| ".".into());
