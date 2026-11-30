@@ -99,6 +99,9 @@ pub struct PickArgs {
     /// not a build here (taken by itself when there is no rustc)
     #[arg(long)]
     prebuilt: bool,
+    /// Say the OS profile a Rust app's build ran under
+    #[arg(short, long)]
+    verbose: bool,
 }
 
 #[derive(Args)]
@@ -433,7 +436,7 @@ fn module_of(
         false => Some(build::Toolchain::find()),
     };
     let missing = match toolchain {
-        Some(Ok(t)) => return build_rust(dirs, origin, tree, checked, t, args.force),
+        Some(Ok(t)) => return build_rust(dirs, origin, tree, checked, t, args),
         Some(Err(e)) => Some(e),
         None => None,
     };
@@ -476,19 +479,20 @@ fn module_of(
 }
 
 /// Step 3 of the install for a Rust app: the build, in
-/// `<cache>/ptyrc/build/<origin>/`, removed after. `force`: without the
-/// OS profile where there is none, said on stderr.
+/// `<cache>/ptyrc/build/<origin>/`, removed after. `--force`: without the
+/// OS profile where there is none, said on stderr; `--verbose`: the
+/// profile, said on stderr.
 fn build_rust(
     dirs: &Dirs,
     origin: &Origin,
     tree: &dyn Tree,
     checked: &ptyrc_store::Checked,
     toolchain: build::Toolchain,
-    force: bool,
+    args: &PickArgs,
 ) -> Result<Vec<u8>, Fail> {
     let work = dirs.cache.join("ptyrc/build").join(origin.dir_name());
     let options = build::Options {
-        unconfined: force,
+        unconfined: args.force,
         ..build::Options::default()
     };
     eprintln!(
@@ -502,10 +506,11 @@ fn build_rust(
         Some(why) => eprintln!(
             "ptyrc: warning: built without an OS profile ({why}), by --force: its sources could read any file of yours into the module"
         ),
-        None => eprintln!(
+        None if args.verbose => eprintln!(
             "ptyrc: built under the profile: {}",
             built.profile.join("; ")
         ),
+        None => {}
     }
     Ok(built.wasm)
 }

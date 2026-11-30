@@ -103,9 +103,8 @@ fn a_rust_app_from_a_repository_to_the_screen() {
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "store add: {said}");
     assert!(said.contains("building confetti with rustc"), "{said}");
-    if cfg!(target_os = "linux") {
-        assert!(said.contains("built under the profile: landlock"), "{said}");
-    }
+    // The profile only with --verbose.
+    assert!(!said.contains("built under the profile"), "{said}");
     // The module beside the sources; the work directory gone.
     let apps = sb.dir.join("data/ptyrc/apps");
     let module = walk(&apps).into_iter().find(|p| p.ends_with("app.wasm"));
