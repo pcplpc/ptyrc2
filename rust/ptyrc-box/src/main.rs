@@ -66,21 +66,34 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str =
-    "usage: ptyrc-box [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--seed N] [--untimed] [--script] MODULE [ARGS]
-       ptyrc-box --headless [--profile | --no-profile] [--manifest JSON] [--assets DIR] [--script] MODULE [ARGS]
-                 [--size CxR] [--for T] [--at T,...] [--seed N]
-                 [--tape FILE | --screen [T:]FILE...] [--json] [--styles] [--timing]
-                 [--grant NAME,...] [--deny NAME,...] [--words WORD,...]
-                 [--event T:TOPIC:JSON]... [--key T:KEY]... [--pointer T:X,Y]...
-                 [--click T:X,Y]... [--press T:X,Y]... [--release T:X,Y]...
-                 [--focus T:TAG]... [--paste T:TEXT]... [--resize T:CxR]...
-                 [--clock ISO] [--zone NAME] [--storage DIR] [--storage-out FILE] [--file NAME=PATH]...
-                 [--write-file NAME=PATH]... [--probe git|system=FILE.json]...
-                 [--user-word WORD]... [--user-pattern TEXT]... [--user-regex RE]...
-                 [--front | --back] [--prefer P] [--alpha A] [--border B]
-                 [--surface widget|frame|screen]
-       ptyrc-box --unit FILE [--profile | --no-profile] [--manifest JSON] [--assets DIR] --script APP.js [ARGS]
+const USAGE: &str = "\
+usage: ptyrc-box [COMMON] [LIVE] [--script] MODULE [ARGS]
+       ptyrc-box --headless [COMMON] [HEADLESS] [--script] MODULE [ARGS]
+       ptyrc-box --unit FILE [COMMON] --script APP.js [ARGS]
+
+One guest: in the session, without one (--headless: the report on stdout,
+the log on stderr), or the unit tests of a script (--unit).
+
+COMMON:
+  [--profile | --no-profile] [--manifest JSON] [--assets DIR]
+
+LIVE:
+  [--seed N] [--untimed]
+
+HEADLESS:
+  [--size CxR] [--for T] [--at T,...] [--seed N] [--json] [--styles]
+  [--timing] [--tape FILE | --screen [T:]FILE...]
+  [--grant NAME,...] [--deny NAME,...] [--words WORD,...]
+  [--event T:TOPIC:JSON]... [--key T:KEY]... [--pointer T:X,Y]...
+  [--click T:X,Y]... [--press T:X,Y]... [--release T:X,Y]...
+  [--focus T:TAG]... [--paste T:TEXT]... [--resize T:CxR]...
+  [--clock ISO] [--zone NAME] [--storage DIR] [--storage-out FILE]
+  [--file NAME=PATH]... [--write-file NAME=PATH]...
+  [--probe git|system=FILE.json]...
+  [--user-word WORD]... [--user-pattern TEXT]... [--user-regex RE]...
+  [--front | --back] [--prefer P] [--alpha A] [--border B]
+  [--surface widget|frame|screen]
+
 T: milliseconds, or with a unit: 500ms, 2s";
 
 /// The permissions of the plan (`ptyrc-store`, `PERMISSIONS`).
