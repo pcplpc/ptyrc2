@@ -626,13 +626,31 @@ fn add(dirs: &Dirs, args: Add) -> Result<ExitCode, Fail> {
         held.as_ref(),
         false,
     )? {
-        Outcome::Installed(e) => println!("added {origin}: {}", said(&e)),
+        Outcome::Installed(e) => {
+            println!("added {origin}: {}", said(&e));
+            if std::io::stderr().is_terminal() {
+                eprintln!("  start it in a session: ptyrc app {}", app_word(&e));
+            }
+        }
         Outcome::Current | Outcome::Held { .. } => {
             let e = held.expect("held when current");
             println!("{origin}: already {}", said(&e));
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// What `ptyrc app` takes for `e`: its id; its origin when a native app
+/// or another store app goes by that id.
+fn app_word(e: &Installed) -> String {
+    let same = crate::storeapp::installed()
+        .iter()
+        .filter(|a| a.manifest.app.id == e.id)
+        .count();
+    match same > 1 || crate::manage::shadowed(&e.id).is_some() {
+        true => e.origin.clone(),
+        false => e.id.clone(),
+    }
 }
 
 /// The entry of `name`; not installed: status 4.
@@ -932,7 +950,9 @@ fn ls(dirs: &Dirs, json: bool) -> Result<ExitCode, Fail> {
         return Ok(ExitCode::SUCCESS);
     }
     if apps.is_empty() {
-        eprintln!("ptyrc: no store app\n  ptyrc store add ORIGIN");
+        eprintln!(
+            "ptyrc: no store app installed\n  ptyrc store ls -a lists the store's; ptyrc store add NAME"
+        );
         return Ok(ExitCode::SUCCESS);
     }
     let width = |f: fn(&Installed) -> &str, head: &str| {
