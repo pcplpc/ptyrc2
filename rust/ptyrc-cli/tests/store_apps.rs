@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The harness of the shipped store apps, `plugins/store-apps/NAME/`
 //! (`plugins/store-apps/README.md`). For each tree: `ptyrc dev check`;
+//! `ptyrc dev vet`, as the registry's builder (text only, every file
+//! used, a Rust app built);
 //! its id its directory; its `LICENSE.txt` the repository's; each draw of
 //! `[app] random` read by its options; its cases, `ptyrc dev test TREE
 //! --cases` (each `tests/CASE.args` against `tests/CASE.txt`); `ptyrc
@@ -354,16 +356,30 @@ fn tree(dir: &Path, js: bool, bless: bool) -> Vec<String> {
         }
     }
     let rust = matches!(m.app.entry, Entry::Rust(_));
+    // A Rust tree's build, a `cargo test`, the unit tests (10 s a test):
+    // one at a time, the trees' cases beside them.
+    let heavy = || HEAVY.lock().unwrap_or_else(|e| e.into_inner());
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR")).join("store-apps");
+    let mut vet: Vec<String> = vec!["dev".into(), "vet".into(), ".".into()];
+    if rust {
+        std::fs::create_dir_all(&scratch).unwrap();
+        vet.push("--out".into());
+        vet.push(scratch.join(format!("{name}.wasm")).display().to_string());
+    }
+    let vetted = {
+        let _one = rust.then(heavy);
+        ptyrc(dir, &vet)
+    };
+    if !vetted.status.success() {
+        fails.push(format!("dev vet\n{}", said(&vetted)));
+    }
     if !rust && !js {
-        return fails;
+        return fails.into_iter().map(|f| format!("{name}: {f}")).collect();
     }
     let mut argv: Vec<String> = vec!["dev".into(), "test".into(), ".".into(), "--cases".into()];
     if bless {
         argv.push("--bless".into());
     }
-    // A Rust tree's build, a `cargo test`, the unit tests (10 s a test):
-    // one at a time, the trees' cases beside them.
-    let heavy = || HEAVY.lock().unwrap_or_else(|e| e.into_inner());
     let cases = {
         let _one = rust.then(heavy);
         ptyrc(dir, &argv)
@@ -383,9 +399,7 @@ fn tree(dir: &Path, js: bool, bless: bool) -> Vec<String> {
     }
     if rust {
         let _one = heavy();
-        let target = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("store-apps")
-            .join(&name);
+        let target = scratch.join(&name);
         let unit = Command::new(env!("CARGO"))
             .args(["test", "--quiet", "--manifest-path"])
             .arg(dir.join("Cargo.toml"))
