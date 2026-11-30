@@ -44,7 +44,9 @@ This `confetti` demo app adds confetti to your output:
 
 To see more examples:
  - in-build demo apps in [`GALLERY.md`](GALLERY.md);
- - online app store at [store.ptyrc.top](https://store.ptyrc.top)
+ - online app store at [store.ptyrc.top](https://store.ptyrc.top);
+
+Run `ptyrc store ls -a` to list all apps available.
 
 ## Native `tmux` support
 
