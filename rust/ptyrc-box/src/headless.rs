@@ -51,6 +51,7 @@ pub const SERVED: &[&str] = &[
     "subscribe",
     "input.grab",
     "input.release",
+    "input.send",
     "session.info",
     "screen.text",
     "screen.shape",
@@ -1199,6 +1200,17 @@ impl Headless {
             }
             "input.release" => {
                 self.grab = None;
+                Ok(json!({}))
+            }
+            // No program: the keys checked, told in the report.
+            "input.send" => {
+                let keys = params.get("keys").and_then(Value::as_array);
+                for key in keys.into_iter().flatten() {
+                    let key = key.as_str().unwrap_or_default();
+                    if key_bytes(key).is_none() {
+                        return Err(CallError::new("bad-params", format!("no such key: {key}")));
+                    }
+                }
                 Ok(json!({}))
             }
             "session.info" => Ok(json!({
@@ -2500,6 +2512,13 @@ impl Report {
             let code = r.refused.as_deref().unwrap_or("");
             writeln!(f, "refused at {} ms: {} ({code})", r.t, r.method)?;
         }
+        for r in self.requests.iter().filter(|r| r.refused.is_none()) {
+            if r.method == "input.send" {
+                let keys = r.params["keys"].as_array().into_iter().flatten();
+                let keys: Vec<&str> = keys.filter_map(Value::as_str).collect();
+                writeln!(f, "typed at {} ms: {}", r.t, keys.join(" "))?;
+            }
+        }
         for (t, method, degree, n) in self.lowered() {
             let times = if n > 1 {
                 format!(", {n} times")
@@ -3206,6 +3225,13 @@ mod tests {
         let e = h.call("input.grab", json!({"keys": ["up"]})).unwrap_err();
         assert_eq!(e.code, "denied");
         assert!(e.hint.unwrap().contains("[permissions] keys-arrows"));
+        let e = h.call("input.send", json!({"keys": ["a"]})).unwrap_err();
+        assert_eq!(e.code, "denied");
+        let e = h.call("input.send", json!({"keys": ["up"]})).unwrap_err();
+        assert!(e.hint.unwrap().contains("[permissions] keys-send"));
+        let mut h = host(&["keys-send"], &[]);
+        h.call("input.send", json!({"keys": ["down", "up"]}))
+            .unwrap();
         let e = h.call("input.send", json!({"keys": ["a"]})).unwrap_err();
         assert_eq!(e.code, "denied");
         // Whole: as before.

@@ -33,6 +33,7 @@ its own widget, or its own sprite in front of the text.
 | `keys-arrows` | `input.grab` of keys that are not text: arrows, `home`, `end`, `pageup`, `pagedown`, `insert`, `delete`, `f1`..`f12` | `denied` | amber |
 | `keys-grab` | any other `input.grab`; `widget.show {modal: true}` | `denied` | red |
 | `keys-read` | topic `input`: every key | subscribed, no event | red |
+| `keys-send` | `input.send {keys}` of moves alone: arrows, `home`, `end`, `pageup`, `pagedown`, typed into the program | `denied` | red |
 | `pointer` | topic `hover` elsewhere than its own things: moves anywhere | no event there | plain |
 | `clicks` | topic `mouse` elsewhere than its own things: clicks anywhere | no event there | red |
 | `clicks-grab` | a click it is told elsewhere, or told to its effect (`bomb`), taken from the program | the program has it too | red |
@@ -90,6 +91,7 @@ Cut answers:
 | `screen.wait` | `pattern` or `stable_ms` or `idle` (or `gone`), `timeout_ms`, `frame` | `{"matched":bool,"match":...}` | `pattern`: `text`; else `shape` |
 | `input.grab` | `keys`: names (absent: all), `escape` (`"ctrl+t"`) | `{"escape":name}`; keys come as topic `input` | `keys-arrows`, `keys-grab` |
 | `input.release` | | `{}` | — |
+| `input.send` | `keys`: names, moves alone (`up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`) | `{}`; typed into the program; headless: a `typed` line | `keys-send` |
 | `frame.list` | | `{"frames":[info],"layout":id}` | `layout` |
 | `frame.get` | `frame` | `{"frame":info}` | `layout` |
 | `frame.at` | `x`, `y`, or `name` | `{"frame":id,"pos":[x,y]}` | `layout` |
@@ -226,7 +228,7 @@ calls a second), `headless`.
   `widget.declare`, `widget.show`, `widget.set`, `widget.hide`,
   `widget.ask`, `widget.release`, `widget.list`, `widget.borders`,
   `app.list` (its own entry, `pid` null), `subscribe`, `input.grab`,
-  `input.release`, `session.info`, `screen.text`, `screen.shape`,
+  `input.release`, `input.send` (nothing typed), `session.info`, `screen.text`, `screen.shape`,
   `screen.cells`, `screen.find`, `screen.wait`, `screen.cursor`,
   `frame.list`, `frame.get`, `frame.at`, `frame.idle`, `frame.text`,
   `frame.heat`, cut as the driver cuts them. `screen.wait` is answered
@@ -279,7 +281,8 @@ calls a second), `headless`.
   `--border`) apply as under `ptyrc app`; one pane: `--frame` and
   `[app] frame` change nothing. The
   report names each request `refused`, each answer `lowered` and the
-  permission it lacked; one not declared is fine if intended: an app
+  permission it lacked, each `input.send` answered `typed at T ms:
+  KEY...` (nothing reaches the screen); one not declared is fine if intended: an app
   that declares less is asked less.
 - Drawing as the driver draws: in front only with `front` (a widget:
   or `front-widget`); else behind the text. `draw.list` tells where an

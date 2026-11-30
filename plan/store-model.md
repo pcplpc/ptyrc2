@@ -534,6 +534,7 @@ shown, unticked, ticked by hand.
 | `keys-arrows` | a grab of named keys that are not text | amber, the keys shown | `denied` |
 | `keys-grab` | a grab of other named keys; a modal | red | `denied` |
 | `keys-read` | every key (`input`) | red | no event |
+| `keys-send` | the moves typed into the program: arrows, home, end, page up and down (`input.send {keys}`) | red | `denied` |
 | `pointer` | movements anywhere (`hover`, `move`) | plain | no event |
 | `clicks` | clicks anywhere (`mouse`) | red | no event |
 | `clicks-grab` | clicks taken from the wrapped program | red | `denied` |
@@ -542,7 +543,7 @@ shown, unticked, ticked by hand.
 | `files` | a file the user named: read; `files-write`: written | the user's hand (principle 4); written: red | `denied` |
 | `probe-git`, `probe-system` | the answers of the probes | plain; red with a sink | an empty answer |
 | `limit-*` | more memory, more time | plain | the default |
-| never | typing and clicking into the program; `session.*`, `tape.*`, `debug.*`, other apps; the network; the clipboard; running a program | not grantable | `denied` |
+| never | typing (but `keys-send`) and clicking into the program; `session.*`, `tape.*`, `debug.*`, other apps; the network; the clipboard; running a program | not grantable | `denied` |
 
 - A permission held with a sink is said in one line of the screen
   (principle 6). No sink exists at first.
@@ -793,7 +794,9 @@ no permission.
 ### Ways out, and the rest
 
 - Typing and clicking into the wrapped program (`input.send`,
-  `input.click`): the account. Never, or native only.
+  `input.click`): the account. Never, or native only; but the moves
+  alone (`keys-send`: arrows, home, end, page up and down; no text,
+  no enter), red.
 - `session.*`, `app.*` on others, `tape.*` (a tape is the screen and
   the keys written to a file), `debug.*`: the user's and the
   driver's; never for a store app.

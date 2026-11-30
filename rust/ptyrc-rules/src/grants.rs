@@ -60,6 +60,7 @@ permissions! {
     KeysArrows "keys-arrows",
     KeysGrab "keys-grab",
     KeysRead "keys-read",
+    KeysSend "keys-send",
     Pointer "pointer",
     Clicks "clicks",
     ClicksGrab "clicks-grab",
@@ -209,7 +210,8 @@ pub const METHODS: &[(&str, Gate)] = &[
     ("screen.shape", Read(Shape)),
     ("screen.cursor", Read(Shape)),
     ("screen.wait", Read(Text)),
-    ("input.send", Never),
+    // Moves alone (`gate`); else never.
+    ("input.send", Needs(Permission::KeysSend)),
     ("input.click", Never),
     ("input.grab", Needs(Permission::KeysGrab)),
     ("input.release", Open),
@@ -299,6 +301,31 @@ const NOT_TEXT: &[&str] = &[
     "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "insert", "delete",
 ];
 
+/// Keys that move, typed into the program: `input.send` of these alone
+/// is `keys-send`.
+const MOVES: &[&str] = &[
+    "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+];
+
+/// `input.send` of `keys` alone, all in [`MOVES`], not as the host.
+fn moves_only(params: &Value) -> bool {
+    let only_keys = params.as_object().is_some_and(|p| {
+        p.iter().all(|(k, v)| match k.as_str() {
+            "keys" => true,
+            "host" => v.is_null() || *v == Value::Bool(false),
+            _ => v.is_null(),
+        })
+    });
+    let keys = params.get("keys").and_then(Value::as_array);
+    only_keys
+        && keys.is_some_and(|keys| {
+            !keys.is_empty()
+                && keys
+                    .iter()
+                    .all(|k| k.as_str().is_some_and(|k| MOVES.contains(&k)))
+        })
+}
+
 fn not_text(key: &str) -> bool {
     let function = |k: &str| {
         k.strip_prefix('f')
@@ -322,6 +349,7 @@ pub fn gate(method: &str, params: &Value) -> Option<Gate> {
             Read(Degree::Words)
         }
         "screen.wait" if !has("pattern") => Read(Shape),
+        "input.send" if !moves_only(params) => Never,
         "input.grab" => {
             let keys = params.get("keys").and_then(Value::as_array);
             let arrows = keys.is_some_and(|keys| {
@@ -478,6 +506,32 @@ mod tests {
         assert_eq!(
             ask(&text, "debug.dump", json!({})),
             Verdict::Denied(Why::Never)
+        );
+    }
+
+    #[test]
+    fn moves_typed_are_keys_send() {
+        let send = Grants::of([Permission::KeysSend]);
+        let ask_send = |params: Value| ask(&send, "input.send", params);
+        assert_eq!(
+            ask_send(json!({"keys": ["down", "up", "pagedown"]})),
+            Verdict::Allow
+        );
+        assert_eq!(
+            ask_send(json!({"keys": ["up"], "host": false})),
+            Verdict::Allow
+        );
+        let never = Verdict::Denied(Why::Never);
+        assert_eq!(ask_send(json!({"keys": ["up", "enter"]})), never);
+        assert_eq!(ask_send(json!({"keys": ["delete"]})), never);
+        assert_eq!(ask_send(json!({"keys": []})), never);
+        assert_eq!(ask_send(json!({"keys": ["up"], "host": true})), never);
+        assert_eq!(ask_send(json!({"keys": ["up"], "text": "x"})), never);
+        assert_eq!(ask_send(json!({"keys": ["up"], "bytes": "eA=="})), never);
+        assert_eq!(ask_send(json!({"text": "up"})), never);
+        assert_eq!(
+            ask(&Grants::of([]), "input.send", json!({"keys": ["up"]})),
+            Verdict::Denied(Why::Lacks(Permission::KeysSend))
         );
     }
 

@@ -122,7 +122,7 @@ fn call_answers() {
     let wasm = guest(&format!(
         r#"
   (data (i32.const 16) "session.info")
-  (data (i32.const 32) "input.send")
+  (data (i32.const 32) "input.click")
   (data (i32.const 48) "{{\"text\":\"x\"}}")
   (func $say (param $r i64)
     (call $log (i32.wrap_i64 (i64.shr_u (local.get $r) (i64.const 32)))
@@ -130,7 +130,7 @@ fn call_answers() {
   (func (export "init") (param i32 i32)
     (call $log (local.get 0) (local.get 1))
     (call $say (call $call (i32.const 16) (i32.const 12) (i32.const 0) (i32.const 0)))
-    (call $say (call $call (i32.const 32) (i32.const 10) (i32.const 48) (i32.const 12))))
+    (call $say (call $call (i32.const 32) (i32.const 11) (i32.const 48) (i32.const 12))))
   {TICK} {EVENT}
 "#
     ));
@@ -146,7 +146,7 @@ fn call_answers() {
         [
             r#"     0 {"rate":20}"#,
             r#"     0 {"result":{"headless":true,"protocol":1,"server":"ptyrc-box","size":[40,10]}}"#,
-            r#"     0 {"error":{"code":"headless","hint":"a method of the driver, answered in a session (ptyrc dev run), not in a test: PROTOCOL.md, Headless","message":"input.send: not answered without a session"}}"#,
+            r#"     0 {"error":{"code":"headless","hint":"a method of the driver, answered in a session (ptyrc dev run), not in a test: PROTOCOL.md, Headless","message":"input.click: not answered without a session"}}"#,
         ]
     );
     assert_eq!(report.requests[1].params, json!({"text": "x"}));
@@ -154,7 +154,7 @@ fn call_answers() {
     assert!(
         report
             .to_string()
-            .contains("refused at 0 ms: input.send (headless)")
+            .contains("refused at 0 ms: input.click (headless)")
     );
 }
 

@@ -67,6 +67,7 @@ pub(crate) fn told(permission: Permission, declared: &Declared) -> (String, Colo
         KeysArrows => ("take the arrow and function keys", Amber),
         KeysGrab => ("take other keys, or all of them while it shows a box", Red),
         KeysRead => ("read every key you type", Red),
+        KeysSend => ("type arrows, home, end, page keys into the program", Red),
         Pointer => ("follow the mouse pointer anywhere", Plain),
         Clicks => ("see your clicks anywhere", Red),
         ClicksGrab => ("take clicks from the program", Red),

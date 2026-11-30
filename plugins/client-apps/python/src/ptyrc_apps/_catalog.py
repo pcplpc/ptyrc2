@@ -153,6 +153,7 @@ PERMISSIONS = (
     "keys-arrows",
     "keys-grab",
     "keys-read",
+    "keys-send",
     "pointer",
     "clicks",
     "clicks-grab",

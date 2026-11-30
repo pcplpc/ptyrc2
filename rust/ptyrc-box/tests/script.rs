@@ -327,10 +327,10 @@ fn a_refusal_does_not_end_the_app() {
     let Some(report) = app("import { call, period, log, PtyrcError } from 'ptyrc';
          export function init() {
            period(50);
-           try { call('input.send', { text: 'x' }); }
+           try { call('input.click', { x: 0, y: 0 }); }
            catch (e) { log('caught', e instanceof PtyrcError, e.code); }
          }
-         export function tick() { call('input.send', { text: 'x' }); }")
+         export function tick() { call('input.click', { x: 0, y: 0 }); }")
     else {
         return;
     };

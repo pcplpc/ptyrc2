@@ -1941,12 +1941,13 @@ the pop-up, `app.start {store}`.
   | `keys-arrows` | `input.grab` of named keys that are not text: the arrows, `home`, `end`, `pageup`, `pagedown`, `insert`, `delete`, `f1`..`f12` | |
   | `keys-grab` | any other `input.grab`; `widget.show` with `modal` | |
   | `keys-read` | | `input` |
+  | `keys-send` | `input.send` of `keys` alone, each a move: the arrows, `home`, `end`, `pageup`, `pagedown`; not `host` | |
   | `clock` (lowered) | `clock.now`, `clock.zone` | |
   | `storage` | `storage.get`, `.set`, `.remove`, `.list` | |
   | the handle given | `file.stat`, `.read`, `.list` | |
   | `files-write` | `file.write` | |
   | `probe-git`, `probe-system` (lowered) | `probe.git`, `probe.system` | |
-  | never | `session.resize`, `.colors`, `.handoff`, `input.send`, `input.click`, `tape.*`, `layer.*`, `widget.focus`, `widget.blur`, the other `app.*`, `debug.*` | `apps` |
+  | never | `session.resize`, `.colors`, `.handoff`, any other `input.send`, `input.click`, `tape.*`, `layer.*`, `widget.focus`, `widget.blur`, the other `app.*`, `debug.*` | `apps` |
 
 - A degree not held: lowered to the degree held (`Verdict::Lower`);
   see The cut answers. A topic not held, a degree or a permission:
@@ -1959,7 +1960,7 @@ the pop-up, `app.start {store}`.
 - A bound connection whose app left the table: `denied`, every request.
 - The names (`grants::Permission`): `layout`, `shape`, `words`, `text`,
   `front-widget`, `front`, `screen-wide`, `keys-arrows`, `keys-grab`,
-  `keys-read`, `pointer`, `clicks`, `clicks-grab`, `clock`, `storage`,
+  `keys-read`, `keys-send`, `pointer`, `clicks`, `clicks-grab`, `clock`, `storage`,
   `files`, `files-write`, `probe-git`, `probe-system`, `limit-memory`,
   `limit-time`. Proposed, as the list of the plan.
 - **Its own** (`driver/own.rs`): a connection bound to an app that

@@ -20,7 +20,7 @@ export XDG_RUNTIME_DIR=$WORK/run
 # pop-up waits for the keyboard. What an app does not declare stays unheld.
 export XDG_CONFIG_HOME=$WORK/config
 mkdir -p -m 700 "$XDG_CONFIG_HOME/ptyrc"
-(umask 077; printf '[app."native/%s"]\nallow = ["layout", "shape", "words", "text", "front-widget", "front", "screen-wide", "keys-arrows", "keys-grab", "keys-read", "pointer", "clicks", "clicks-grab", "clock", "storage", "files", "files-write", "probe-git", "probe-system", "limit-memory", "limit-time"]\n' clock fishes >"$XDG_CONFIG_HOME/ptyrc/permissions.toml")
+(umask 077; printf '[app."native/%s"]\nallow = ["layout", "shape", "words", "text", "front-widget", "front", "screen-wide", "keys-arrows", "keys-grab", "keys-read", "keys-send", "pointer", "clicks", "clicks-grab", "clock", "storage", "files", "files-write", "probe-git", "probe-system", "limit-memory", "limit-time"]\n' clock fishes >"$XDG_CONFIG_HOME/ptyrc/permissions.toml")
 unset TMUX TMUX_PANE PTYRC_SESSION PTYRC_SOCKET
 HOST=(false)
 IN=(false)

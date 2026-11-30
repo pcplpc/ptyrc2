@@ -75,7 +75,7 @@ fn every_topic_and_permission() {
     };
     let permissions = section(&doc, "Permissions");
     let names = list("PERMISSIONS");
-    assert_eq!(names.len(), 21, "{names:?}");
+    assert_eq!(names.len(), 22, "{names:?}");
     for p in names {
         assert!(
             named(permissions, &p),
