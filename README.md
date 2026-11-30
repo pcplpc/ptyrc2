@@ -9,7 +9,7 @@ Wrap your favorite tools in a terminal driver that can customize what you see:
 This can drive anything that fits in a terminal, like
 [selenium](https://www.selenium.dev/) can drive anything in a browser.
 
-This started as [`ptyrc`](https://github.com/pcplpc/ptyrc) — a wrapper around
+This started as [`ptyrc`](https://github.com/pcplpc/ptyrc) — a wrapper of
 [`pty`](https://docs.python.org/3/library/pty.html) made by human hands.
 Now rebuild by the machine.
 
@@ -54,7 +54,7 @@ just install
 
 This builds and installs `ptyrc` into `~/.local/bin` for immediate use.
 
-To skip the (heavy, experimental) WebAssembly client runner:
+To skip the (experimental) WebAssembly runner:
 
 ```sh
 # or: bash scripts/install.sh --light
@@ -68,7 +68,7 @@ Tested on Linux with:
 
 Use `just uninstall` to remove the install.
 
-To try it without installing anything outside the clone:
+To try it without installing anything:
 
 ```sh
 just run vim        # cargo build --release && uv sync, then ptyrc run vim
