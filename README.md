@@ -6,14 +6,48 @@ Wrap your favorite tools in a terminal driver that can customize what you see:
 
 ![main-demo](doc/main.gif)
 
+This can by used to build "head-up displays" for your terminal:
+
+![load-demo](doc/monitor-2.gif)
+
+This started as [`ptyrc`](https://github.com/pcplpc/ptyrc) — a wrapper around
+[`pty`](https://docs.python.org/3/library/pty.html) formerly made by hand.
+
+## Usage
+
 This can drive anything that fits in a terminal, like
 [selenium](https://www.selenium.dev/) can drive anything in a browser.
 
-This started as [`ptyrc`](https://github.com/pcplpc/ptyrc) — a wrapper of
-[`pty`](https://docs.python.org/3/library/pty.html) made by human hands.
-Now rebuild by the machine.
+Use `ptyrc run %cmd%` to wrap an application in a driver:
 
-See [`GALLERY.md`](GALLERY.md) for more examples.
+```sh
+ptyrc run vim ~/.vimrc
+```
+
+Then attach an application to it:
+
+```sh
+ptyrc app confetti
+```
+
+This setups the following
+
+    ptyrc driver      <-- socket -->  pilot app "confetti"    ²
+    |
+    vim ~/.vimrc    ¹
+
+        ¹wrapped in a pseudo-terminal
+        ²send drawings / read driver state
+
+The `confetti` demo app adds confetti to your output:
+
+![confetti-demo](doc/confetti-all.gif)
+
+To see more examples:
+ - in-build demo apps in [`GALLERY.md`](GALLERY.md);
+ - online app store at [store.ptyrc.top](https://store.ptyrc.top)
+
+Ask your agent to write
 
 ## Usage
 
@@ -23,11 +57,6 @@ Wrap any application with `ptyrc` as follows:
 ptyrc run vim ~/.vimrc
 ```
 
-Then attach an application to it:
-
-```sh
-ptyrc app bricks
-```
 
 Attach an existing `tmux` session by running `ptyrc tmux attach` inside.
 
