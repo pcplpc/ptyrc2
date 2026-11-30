@@ -124,7 +124,7 @@ export function test_game() {
 export function test_bricks_options() {
   assertEqual(options({}), { speed: 16.0, rules: false, bonuses: false, multiplayer: false, effects: false, grab: false, error: null });
   const all = options({ all: true });
-  assert(all.rules && all.bonuses && all.multiplayer && all.effects && !all.grab);
+  assert(all.rules && all.bonuses && all.effects && !all.multiplayer && !all.grab);
   assert(options({ speed: 0 }).error);
 }
 

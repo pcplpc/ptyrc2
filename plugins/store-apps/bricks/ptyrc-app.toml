@@ -20,5 +20,5 @@ rules = { type = "bool", default = false, short = "r", doc = "hard, loose, bumpe
 bonuses = { type = "bool", default = false, short = "b", doc = "capsules: two balls for one, mostly; wide, twin, fire, small, fast" }
 multiplayer = { type = "bool", default = false, short = "m", doc = "two rackets, two scores" }
 effects = { type = "bool", default = false, short = "e", doc = "particles, a trail, combos, a best score" }
-all = { type = "bool", default = false, short = "a", doc = "-r -b -m -e" }
+all = { type = "bool", default = false, short = "a", doc = "-r -b -e" }
 grab = { type = "bool", default = false, needs = ["keys-arrows"], doc = "the arrows of the keyboard move the racket (with -m, the bottom one), the balls go half as fast; ctrl+t gives them back and ends" }

@@ -14,7 +14,7 @@
 //
 // `-r`: hard, loose, bumper and bomb bricks. `-b`: capsules. `-m`: two
 // rackets, two scores. `-e`: particles, a trail, combos, a best score.
-// `-a`: all four. `--grab`: the arrows move the racket (`keys-arrows`;
+// `-a`: `-r -b -e`. `--grab`: the arrows move the racket (`keys-arrows`;
 // with `-m` the bottom one), the balls half as fast; ctrl+t gives them
 // back and ends; denied, it plays alone.
 //
@@ -327,7 +327,7 @@ export function options(args = {}) {
     speed: args.speed ?? 16.0,
     rules: all || args.rules === true,
     bonuses: all || args.bonuses === true,
-    multiplayer: all || args.multiplayer === true,
+    multiplayer: args.multiplayer === true,
     effects: all || args.effects === true,
     grab: args.grab === true,
   };
