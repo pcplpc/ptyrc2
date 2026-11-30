@@ -28,32 +28,34 @@ pub struct PushArgs {
     /// The apps' directories, each in turn [default: .]
     #[arg(value_name = "DIR")]
     dirs: Vec<PathBuf>,
-    /// The commit at HEAD of the app's repository, pushed there first: its
-    /// origin from the git remote, not an archive
+    /// List the commit at HEAD of the app's repository, not an archive
+    ///
+    /// The commit is on its remote already; the origin is the remote's.
     #[arg(long)]
     git: bool,
-    /// --git: the remote that names the origin [default: origin, else the
-    /// only one]
+    /// --git: the remote of the origin [default: origin, else the only one]
     #[arg(long, value_name = "NAME", requires = "git")]
     remote: Option<String>,
     /// The registry server of store.toml [default: the first `api`]
     #[arg(long, value_name = "NAME")]
     registry: Option<String>,
-    /// What the registry shows [default: the manifest's summary]; 64
-    /// characters at most
+    /// What the registry shows, 64 characters at most [default: the
+    /// manifest's summary]
     #[arg(long, value_name = "TEXT")]
     description: Option<String>,
-    /// The name's token [default: the one tokens.toml holds]; accepted,
-    /// it is kept there
+    /// The name's token [default: the one tokens.toml holds]
+    ///
+    /// Accepted, it is kept there.
     #[arg(long, value_name = "TOKEN")]
     token: Option<String>,
     /// Print the token the registry answers to a first push
     #[arg(long)]
     show_token: bool,
-    /// Check, build and pack, print what is left out, the revision and
-    /// the size, and how the registry lists that revision; send nothing.
-    /// Status 0: each the registry's latest; 3: one not, or the registry
-    /// not read
+    /// Check, build and pack; send nothing
+    ///
+    /// Printed: what is left out, the revision and the size, and how the
+    /// registry lists that revision. Status 0: each the registry's
+    /// latest; 3: one not, or the registry not read.
     #[arg(long)]
     dry_run: bool,
 }
