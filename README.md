@@ -7,7 +7,7 @@ customize what you see:
 
 ![main-demo](doc/main.gif)
 
-**This can drive anything that works in a terminal** like
+This can drive anything that works in a terminal like
 [selenium](https://www.selenium.dev/) can drive anything a browser can do.
 
 This started as [`ptyrc`](https://github.com/pcplpc/ptyrc) — a wrapper around
@@ -45,33 +45,20 @@ It's not published
 on [crates.io](https://crates.io)
 nor [PyPI](https://pypi.org), install from source.
 
-Likely requires Linux, a Rust toolchain, `Python 3.13`
-and optionally [just](https://just.systems).
-
 ```sh
 git clone https://github.com/pcplpc/ptyrc2
 cd ptyrc2
-just install
+just install # run scripts/install.sh
 ```
 
-This installs `ptyrc` into:
+This builds and installs `ptyrc` into `~/.local/bin` for immediate use.
 
-- `~/.cargo/bin` for the `ptyrc` native driver;
-- `ptyrc-app` and `ptyrc-python` into `~/.local/bin` for pilot clients;
-- both must be in your `PATH` to work.
+Tested on Linux with:
 
-Without using `just` you can:
+ - a Rust toolchain and [uv](https://docs.astral.sh/uv/);
+ - optionally [just](https://just.systems); `clang` and `lld` (LLVM 19+).
 
-```sh
-cd ptyrc2
-cargo install --locked --path rust/ptyrc-cli
-uv tool install \
-    --with ./python/ptyrc \
-    --with-executables-from ptyrc \
-    ./plugins/client-apps/python
-```
-
-Use `just uninstall` to remove them.
+Use `just uninstall` to remove the install.
 
 To try it without installing anything outside the clone:
 

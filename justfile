@@ -11,18 +11,13 @@ check:
     @command -v uv >/dev/null || { echo "uv missing: https://docs.astral.sh/uv/"; exit 1; }
     @echo "cargo and uv found"
 
-# Install `ptyrc` (~/.cargo/bin), `ptyrc-app` and `ptyrc-python` (~/.local/bin).
-install: check
-    cargo install --locked --path rust/ptyrc-cli
-    uv tool install --force --reinstall \
-        --with ./python/ptyrc --with-executables-from ptyrc \
-        ./plugins/client-apps/python
-    @echo "done: try 'ptyrc run vim', then 'ptyrc app confetti' from another terminal"
+# Build and install ptyrc and its programs into ~/.local/bin; again to update.
+install:
+    @scripts/install.sh
 
 # Remove what `install` installed.
 uninstall:
-    -cargo uninstall ptyrc-cli
-    -uv tool uninstall ptyrc-apps
+    @scripts/install.sh --uninstall
 
 # Build `target/release/ptyrc` and the `.venv` of the source tree.
 build: check
