@@ -60,11 +60,10 @@ fn modes_on(info: &Value) -> Vec<u16> {
 
 #[derive(Args)]
 pub struct Attach {
-    /// The key that leaves; it is not sent [ctrl+t when not given]
+    /// The key that leaves; it is not sent
     #[arg(long, value_name = "KEY", default_value = "ctrl+t")]
     detach: String,
-    /// Give the session the size of this terminal, and again when this
-    /// terminal is resized (headless sessions)
+    /// The session takes this terminal's size (headless ones)
     #[arg(long)]
     resize: bool,
     /// Show the sprites too
@@ -231,15 +230,14 @@ pub fn attach(common: &Common, args: Attach) -> Done {
 pub struct Grab {
     /// Keys to take [default: all]
     keys: Vec<String>,
-    /// The key that always releases; it reaches nobody
+    /// The key that releases; it reaches nobody
     #[arg(long, value_name = "KEY", default_value = "ctrl+t")]
     escape: String,
 }
 
 #[derive(Args)]
 pub struct Focus {
-    /// A widget that asks: its id, or its tag [default: the next one,
-    /// as ctrl+t ctrl+t]
+    /// A widget that asks: its id, or its tag [default: the next]
     widget: Option<String>,
     /// Drop the focus: the keys are the app's again
     #[arg(long, conflicts_with = "widget")]
@@ -361,7 +359,8 @@ pub struct Click {
     /// With --text: the match to click, from 0
     #[arg(long, default_value_t = 0, requires = "text")]
     nth: usize,
-    /// left, middle, right, wheel-up, wheel-down, wheel-left, wheel-right
+    /// left, middle, right, wheel-up, -down, -left, -right
+    #[arg(hide_default_value = true)]
     #[arg(short, long, default_value = "left")]
     button: String,
     /// Drag: release on this screen cell
@@ -444,14 +443,13 @@ pub struct Shot {
     /// An HTML fragment: one `<pre>`
     #[arg(long, group = "format")]
     html: bool,
-    /// Frame id or name: raw, active, largest, quietest, idle
+    /// Frame id, or active, largest, quietest...
     #[arg(short, long, default_value = "raw")]
     frame: String,
     /// What the host shows: the sprites over the app
     #[arg(long)]
     sprites: bool,
-    /// Leave the cursor out (--svg, --html: a visible cursor is an
-    /// inverse cell)
+    /// Leave the cursor out (--svg, --html: an inverse cell)
     #[arg(long)]
     no_cursor: bool,
     /// Write there in place of stdout

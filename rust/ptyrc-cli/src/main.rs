@@ -21,7 +21,12 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Parser)]
-#[command(name = "ptyrc", version, about = "The pty remote controller")]
+#[command(
+    name = "ptyrc",
+    version,
+    about = "The pty remote controller",
+    after_help = START_HERE
+)]
 struct Cli {
     #[command(flatten)]
     common: Common,
@@ -29,26 +34,46 @@ struct Cli {
     verb: Verb,
 }
 
+/// The main flow, after the options of `ptyrc --help`.
+const START_HERE: &str = "\
+`auto`: the session typed in last. Without -s nor $PTYRC_SESSION: the only one.
+
+Start here:
+  ptyrc run vim         wrap a program
+  ptyrc app bricks      from another terminal: an app on its screen
+  ctrl+t ctrl+t         inside: the menu of the apps
+  ptyrc store ls -a     the apps of the store
+  ptyrc store add NAME  install one";
+
 #[derive(Args)]
 pub struct Common {
-    /// Session to talk to; `auto`: the one typed in last [default:
-    /// $PTYRC_SESSION, else the only one]
-    #[arg(short, long, global = true)]
+    /// Session name, or `auto` [default: $PTYRC_SESSION]
+    #[arg(
+        short,
+        long,
+        global = true,
+        value_name = "NAME",
+        help_heading = "Global options"
+    )]
     pub session: Option<String>,
-    /// Machine-readable output
-    #[arg(long, global = true)]
+    /// Output as JSON
+    #[arg(long, global = true, help_heading = "Global options")]
     pub json: bool,
 }
 
 #[derive(Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum Verb {
-    /// Wrap a program: it runs as before, and can be piloted
+    /// Wrap a program: it runs as before, piloted
+    #[command(
+        after_help = "Options of `run` come first; `--` before a program that starts with `-`.\nWithout an answer of the host: --host-fg #e5e5e5, --host-bg #000000."
+    )]
     Run(Run),
     /// List sessions
     Ls,
     /// Send a raw request, print the result
     Call {
+        /// As `screen.text`, `session.info`
         method: String,
         /// Parameters, a JSON value
         params: Option<String>,
@@ -62,88 +87,96 @@ enum Verb {
         #[arg(required = true)]
         text: Vec<String>,
     },
-    /// Press keys: enter, esc, up, ctrl+c, f5...; anything else is typed
+    /// Press keys: enter, esc, up, ctrl+c, f5...
+    #[command(after_help = "A word that names no key is typed.")]
     Keys {
+        /// Key names
         #[arg(required = true)]
         keys: Vec<String>,
     },
     /// Print the screen as text
     Text(verbs::Text),
-    /// Find text on screen: where it is, in frame and screen coordinates
+    /// Find text on screen; status 1 without a match
+    #[command(after_help = "Each match in frame and in screen coordinates.")]
     Find(verbs::Find),
     /// Print the cursor position
     Cursor,
     /// Wait for text, or for the screen to settle
     Wait(verbs::Wait),
-    /// List frames: the raw screen and the panes found on it
+    /// List frames: the screen and the panes found on it
     Frames(verbs::Frames),
-    /// List widgets: their variant and place, every connection's
+    /// List widgets: variant and place
+    #[command(after_help = "The widgets of every connection.")]
     Widgets(verbs::Widgets),
-    /// Print the safety heatmap of a frame: 9 free and still, 0 busy
+    /// Print the heatmap of a frame: 9 free and still, 0 busy
     Heat {
+        /// Frame id or name
         #[arg(short, long, default_value = "raw")]
         frame: String,
-        /// Print classes instead: h hot, t static text, p panel, . free
+        /// Classes instead: h hot, t static text, p panel, . free
         #[arg(short, long)]
         classes: bool,
     },
-    /// Print how much of a frame is static; status 0 when idle (80 %)
+    /// Print the static share of a frame; status 0 when idle
+    #[command(after_help = "Idle: 80 % of the frame static.")]
     Idle {
+        /// Frame id or name
         #[arg(short, long, default_value = "raw")]
         frame: String,
     },
     /// Draw on the screen
     #[command(subcommand)]
     Draw(verbs::Draw),
-    /// Mirror the remote screen here (^C to leave)
+    /// Mirror the session's screen here (^C to leave)
     Show,
-    /// The remote screen here and this keyboard there (ctrl+t to leave)
+    /// Screen here, keyboard there (ctrl+t to leave)
     Attach(tools::Attach),
-    /// Take keys from the session's keyboard before the app; print them
+    /// Take the session's keys before the app; print them
     Grab(tools::Grab),
-    /// Give the keyboard to a widget that asks for it: the next one, or
-    /// the one named
+    /// Give the keyboard to a widget that asks for it
+    #[command(after_help = "The one named, else the next one. Status 1 when no widget asks.")]
     Focus(tools::Focus),
-    /// Click on a cell, or on text, as the app's mouse mode wants it
+    /// Click on a cell, or on text
+    #[command(after_help = "Sent as the app's mouse mode wants it. --button: left by default.")]
     Click(tools::Click),
     /// A picture of the screen: SVG, HTML, or text with escapes
     Shot(tools::Shot),
     /// What the session shows and its frames, as JSON
     Snap,
-    /// Replay a tape as a session: every client verb works on it
+    /// Replay a tape as a session
+    #[command(after_help = "Every client verb works on it.")]
     Replay(replay::Replay),
-    /// The clock of a replay: status, step, seek, play, pause, quit
+    /// The clock of a replay: step, seek, play, pause
     Tape {
         #[command(subcommand)]
         verb: Option<replay::TapeVerb>,
     },
-    /// Run a client app: `ptyrc app bricks`; `ptyrc app` lists them
+    /// Run an app: `ptyrc app bricks`; alone, list them
     App(apps::App),
-    /// Store apps: add, rm, update, ls, show, search
+    /// Store apps: ls, add, rm, update, show, search
     #[command(subcommand)]
     Store(store::Store),
-    /// An app's author: new, check, test, run, entry
+    /// For an app's author: new, check, test, run, push
     #[command(subcommand)]
     Dev(dev::Dev),
-    /// An interactive Python session with `pilot` connected
+    /// A Python session with `pilot` connected
     Python(apps::Python),
-    /// The apps of the session: start, stop, pause, restart; alone, a menu
+    /// The session's apps: start, stop, pause; alone, a menu
     Manage(manage::Manage),
-    /// A running tmux session under ptyrc: `ptyrc tmux attach`, `detach`,
-    /// `restart`
+    /// Put a running tmux session under ptyrc: attach, detach
     #[command(subcommand)]
     Tmux(tmux::Tmux),
     /// Debug tools
     #[command(subcommand)]
     Debug(verbs::Debug),
     /// Print events, one JSON object per line
+    #[command(
+        after_help = "Topics: screen, cursor, frames, text, idle, draw, input, mouse, hover, size,\ncolors, widgets, apps, move, exit.\n--snapshot: of cursor, frames, idle, size and widgets."
+    )]
     Events {
-        /// screen, cursor, frames, text, idle, draw, input, mouse, hover,
-        /// size, colors, widgets, apps, move, exit [default: all but
-        /// mouse, hover and move]
+        /// Topics [default: all but mouse, hover and move]
         topics: Vec<String>,
-        /// The state now as the first events (cursor, frames, idle, size,
-        /// widgets)
+        /// The state now as the first events
         #[arg(long)]
         snapshot: bool,
     },
@@ -157,44 +190,40 @@ struct Run {
     /// No host terminal: nothing is displayed
     #[arg(long)]
     headless: bool,
-    /// Screen size, COLSxROWS [default: the host's, 80x24 headless]
-    #[arg(long, value_parser = parse_size)]
+    /// Screen size [default: the host's; 80x24 headless]
+    #[arg(long, value_name = "COLSxROWS", value_parser = parse_size)]
     size: Option<(u16, u16)>,
-    /// Headless: append what the host would receive to this file
-    #[arg(long, requires = "headless")]
+    /// Headless: append what the host would receive to FILE
+    #[arg(long, value_name = "FILE", requires = "headless")]
     host_log: Option<PathBuf>,
     /// Plain pass-through: no screen model, no drawing
     #[arg(long)]
     transparent: bool,
-    /// Default foreground of the host, #rrggbb [default: asked of the
-    /// host terminal; #e5e5e5 without an answer]
+    /// Host foreground, #rrggbb [default: asked of the host]
     #[arg(long, value_name = "COLOR", value_parser = parse_rgb)]
     host_fg: Option<[u8; 3]>,
-    /// Default background of the host, #rrggbb [default: asked of the
-    /// host terminal; #000000 without an answer]
+    /// Host background, #rrggbb [default: asked of the host]
     #[arg(long, value_name = "COLOR", value_parser = parse_rgb)]
     host_bg: Option<[u8; 3]>,
-    /// Generic heuristics only: no per-app preset (vim, tmux...)
+    /// No per-app preset (vim, tmux...): generic heuristics
     #[arg(long)]
     no_presets: bool,
-    /// Quiet time that ends a burst of app output, in milliseconds
-    #[arg(long, default_value_t = 1)]
+    /// Quiet time that ends a burst of output
+    #[arg(long, value_name = "MS", default_value_t = 1)]
     coalesce_ms: u64,
-    /// Write the session to a tape: `ptyrc replay FILE` plays it again
+    /// Write the session to a tape, for `ptyrc replay FILE`
     #[arg(long, value_name = "FILE")]
     record: Option<PathBuf>,
     /// Record what is typed too (passwords included)
     #[arg(long, requires = "record")]
     record_input: bool,
-    /// No hotkey: ctrl+t twice in a row is the app's, as any key
+    /// No hotkey: ctrl+t ctrl+t goes to the program
     #[arg(long, alias = "no-demo")]
     no_hotkey: bool,
-    /// Run a client app on the session from the start: `--app bricks`,
-    /// `--app "snow -a"`; repeatable
+    /// Start an app too: `--app "snow -a"`; repeatable
     #[arg(long, value_name = "APP")]
     app: Vec<String>,
-    /// The program and its arguments [default: $SHELL]; options of
-    /// `run` come first, `--` before a program that starts with `-`
+    /// The program and its arguments [default: $SHELL]
     #[arg(trailing_var_arg = true)]
     command: Vec<String>,
 }

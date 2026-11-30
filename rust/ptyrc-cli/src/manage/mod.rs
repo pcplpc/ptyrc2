@@ -28,7 +28,7 @@ const DECLARES_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Args)]
 pub struct Manage {
-    /// The menu in a modal widget of the session: what ctrl+t ctrl+t runs
+    /// The menu in a widget of the session, as ctrl+t ctrl+t
     #[arg(long)]
     overlay: bool,
     #[command(subcommand)]
@@ -37,14 +37,14 @@ pub struct Manage {
 
 #[derive(Subcommand)]
 enum Verb {
-    /// List the apps: id, kind, state, since when, pid, name, arguments.
-    /// To a terminal, names and arguments as glyphs only; to a pipe, as
-    /// they are
+    /// List the apps: id, kind, state, age, pid, name, arguments
+    #[command(
+        after_help = "To a terminal, names and arguments as glyphs only; to a pipe, as they are."
+    )]
     Ls,
     /// Start an app under the driver: `start bricks -a`
     Start {
-        /// Any program in place of an app of `ptyrc-app`: `start --cmd
-        /// python3 mine.py`
+        /// Any program, not an app: `start --cmd python3 mine.py`
         #[arg(long)]
         cmd: bool,
         /// The app and its options
@@ -58,17 +58,19 @@ enum Verb {
     /// Let paused apps go on, shown again
     #[command(alias = "unpause")]
     Resume(Select),
-    /// Stop an app and start it again; with options, in place of the old
+    /// Stop an app and start it again
+    #[command(after_help = "Options given replace the old ones.")]
     Restart {
         /// An id or a name
         app: String,
+        /// New options of the app [default: as it was started]
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         options: Vec<String>,
     },
     /// Drop exited apps from the list
     Forget(Select),
-    /// Move an app to another frame: `move clock 3`, `move 2 idle`;
-    /// live when it moves by itself, else restarted with `-f FRAME`
+    /// Move an app to another frame: `move clock idle`
+    #[command(after_help = "Live when the app moves by itself, else restarted with `-f FRAME`.")]
     Move {
         /// Restart it there, even when it moves by itself
         #[arg(long)]
@@ -80,9 +82,10 @@ enum Verb {
     },
     /// List the frames on screen and the apps on each
     Frames,
-    /// Print what an app wrote on stderr. To a terminal, as glyphs only:
-    /// a control character a space, a hidden one dropped, the line ends
-    /// kept; to a pipe, as written, as `cat` would
+    /// Print what an app wrote on stderr
+    #[command(
+        after_help = "To a terminal, as glyphs only: a control character a space, a hidden one\ndropped, the line ends kept. To a pipe, as written."
+    )]
     Log {
         /// An id or a name
         app: String,

@@ -28,16 +28,16 @@ fn strings(value: &Value) -> Vec<&str> {
 
 #[derive(Args)]
 pub struct Text {
-    /// Frame id or name: raw, active, largest, quietest, idle
+    /// Frame id, or active, largest, quietest...
     #[arg(short, long, default_value = "raw")]
     frame: String,
     /// Keep colours and attributes
     #[arg(long)]
     ansi: bool,
-    /// Ink only: `#` an inked cell, a space a blank one (screen.shape)
+    /// Ink only: `#` an inked cell, a space a blank one
     #[arg(long, conflicts_with = "ansi")]
     shape: bool,
-    /// With --shape: show this word where it stands whole (repeatable)
+    /// With --shape: this word shown where it stands; repeatable
     #[arg(long = "word", value_name = "W", requires = "shape")]
     words: Vec<String>,
 }
@@ -72,13 +72,16 @@ pub struct Find {
     /// PATTERN is a regular expression
     #[arg(short = 'E', long)]
     regex: bool,
+    /// Case ignored
     #[arg(short, long)]
     ignore_case: bool,
     /// Also search what the frame remembers outside its view
     #[arg(short, long)]
     known: bool,
+    /// Frame id or name
     #[arg(short, long, default_value = "raw")]
     frame: String,
+    /// Text to find
     pattern: String,
 }
 
@@ -142,20 +145,22 @@ pub fn cursor(common: &Common) -> Done {
 pub struct Wait {
     /// Text to wait for
     pattern: Option<String>,
+    /// PATTERN is a regular expression
     #[arg(short = 'E', long)]
     regex: bool,
     /// Wait until PATTERN is no longer shown
     #[arg(long, requires = "pattern")]
     gone: bool,
-    /// Wait until the screen has not changed for MS milliseconds
+    /// Wait until the screen is still for MS milliseconds
     #[arg(long, value_name = "MS")]
     stable: Option<u64>,
     /// Wait until the frame is idle (80 % static for 10 s)
     #[arg(long)]
     idle: bool,
-    /// Give up after MS milliseconds
+    /// Give up after MS milliseconds: status 1
     #[arg(long, value_name = "MS", default_value_t = 5000)]
     timeout: u64,
+    /// Frame id or name
     #[arg(short, long, default_value = "raw")]
     frame: String,
 }
@@ -398,35 +403,36 @@ pub fn idle(common: &Common, frame: &str) -> Done {
 /// Where and how a sprite goes.
 #[derive(Args)]
 pub struct Place {
+    /// Frame id or name
     #[arg(short, long, default_value = "raw")]
     frame: String,
-    /// Position X,Y; negative counts from the right and bottom (view)
+    /// Position; negative: from the right and bottom (view)
     #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
     at: Option<String>,
-    /// Space of --at: view (fixed on screen) or frame (moves with scrolling)
+    /// Space of --at: view, or frame (scrolls)
     #[arg(long, default_value = "view")]
     space: String,
     /// Anchor next to this text
     #[arg(long, value_name = "TEXT")]
     near: Option<String>,
     /// Side of --near: right, left, above, below, over
+    #[arg(hide_default_value = true)]
     #[arg(long, default_value = "right")]
     side: String,
-    /// Let the driver choose a quiet spot: top-right, bottom, any...
+    /// A quiet spot the driver picks: top-right, bottom, any...
     #[arg(long, value_name = "PREFER")]
     auto: Option<String>,
     /// Follow the cursor at offset DX,DY
     #[arg(long, value_name = "DX,DY", allow_hyphen_values = true)]
     cursor: Option<String>,
-    /// wallpaper, back (behind the app's text), front, hud, or an
-    /// integer: the app is 0, negative layers are behind it, back is
-    /// -1, front 1 [default: back; front for a tint]
+    /// wallpaper, back, front, hud, or an integer (the app: 0)
     #[arg(long, value_name = "LAYER", allow_hyphen_values = true)]
     layer: Option<String>,
-    /// normal, or tint: keep the glyph below and apply the style
+    /// normal, or tint: the glyph below kept, the style applied
+    #[arg(hide_default_value = true)]
     #[arg(long, default_value = "normal")]
     blend: String,
-    /// Opacity, 0 to 1: colours are mixed with those below
+    /// Opacity, 0 to 1: colours mixed with those below
     #[arg(long, value_name = "ALPHA")]
     alpha: Option<f32>,
     /// Order inside a layer
@@ -486,10 +492,13 @@ impl Place {
 
 #[derive(Args)]
 pub struct Paint {
-    #[arg(long)]
+    /// Foreground
+    #[arg(long, value_name = "COLOR")]
     fg: Option<String>,
-    #[arg(long)]
+    /// Background
+    #[arg(long, value_name = "COLOR")]
     bg: Option<String>,
+    /// Bold
     #[arg(long)]
     bold: bool,
 }
@@ -526,17 +535,20 @@ pub enum Draw {
         /// Spaces hide what is below
         #[arg(long)]
         opaque: bool,
+        /// The text, a row each
         #[arg(required = true)]
         rows: Vec<String>,
     },
-    /// Draw with an extension: `ptyrc draw ext shapes circle '{"r":4}'`
+    /// Draw with an extension: `draw ext shapes circle '{"r":4}'`
     Ext {
         #[command(flatten)]
         place: Place,
         /// Redraw this sprite in place instead of adding one
         #[arg(long, value_name = "SPRITE")]
         id: Option<u64>,
+        /// The extension
         name: String,
+        /// Its function
         function: String,
         /// Parameters of the function, a JSON object
         params: Option<String>,
@@ -545,10 +557,10 @@ pub enum Draw {
     Effect {
         #[command(flatten)]
         place: Place,
-        /// Give this sprite's running effect new parameters instead of
-        /// adding one; another effect starts in its place
+        /// New parameters for this sprite's effect, none added
         #[arg(long, value_name = "SPRITE")]
         id: Option<u64>,
+        /// The effect
         name: String,
         /// Parameters of the effect, a JSON object
         params: Option<String>,
@@ -557,6 +569,7 @@ pub enum Draw {
     Exts,
     /// Remove sprites by id
     Rm {
+        /// As `draw ls` prints them
         #[arg(required = true)]
         ids: Vec<u64>,
     },
@@ -734,8 +747,9 @@ pub fn show(common: &Common) -> Done {
 
 #[derive(Subcommand)]
 pub enum Debug {
-    /// Show on the host what the driver sees: frames, heat; off to hide
+    /// Show on the host what the driver sees
     Overlay {
+        /// frames, heat, or off
         #[arg(default_value = "frames")]
         what: String,
     },

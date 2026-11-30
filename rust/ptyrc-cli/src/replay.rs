@@ -31,7 +31,7 @@ pub struct Replay {
     /// Pause at the end of the tape in place of leaving
     #[arg(long)]
     hold: bool,
-    /// Generic heuristics only: no per-app preset [default: as recorded]
+    /// No per-app preset [default: as recorded]
     #[arg(long)]
     no_presets: bool,
     /// With the per-app presets, whatever the tape says
@@ -40,11 +40,10 @@ pub struct Replay {
     /// Print a snapshot at each `--at` as JSON, then leave
     #[arg(long)]
     snap: bool,
-    /// Tape times of the snapshots [default: those of the --check file,
-    /// else end+3]
+    /// Times of the snapshots [default: of --check, else end+3]
     #[arg(long, value_name = "T,...", value_delimiter = ',')]
     at: Vec<String>,
-    /// Compare the snapshots with this file; status 1 when they differ
+    /// Compare the snapshots with FILE; status 1 if they differ
     #[arg(long, value_name = "FILE", conflicts_with = "snap")]
     check: Option<PathBuf>,
 }
@@ -300,14 +299,21 @@ pub enum TapeVerb {
     Status,
     /// Feed the next N records, then pause
     Step {
+        /// How many
         #[arg(default_value_t = 1)]
         records: u64,
     },
-    /// Run to a tape time without waiting, then pause: seconds, `end`,
-    /// `end+N`; back in time: from the start of the tape
-    Seek { t: String },
-    /// Go on, at SPEED tape seconds per second (0: no waiting)
-    Play { speed: Option<f64> },
+    /// Run to a tape time without waiting, then pause
+    #[command(after_help = "Back in time: played again from the start of the tape.")]
+    Seek {
+        /// Seconds, `end`, `end+N`
+        t: String,
+    },
+    /// Go on, at SPEED tape seconds per second
+    Play {
+        /// 0: no waiting [default: as before]
+        speed: Option<f64>,
+    },
     /// Stop the tape clock
     Pause,
     /// End the replay

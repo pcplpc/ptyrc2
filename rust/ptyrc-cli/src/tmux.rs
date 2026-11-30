@@ -25,11 +25,11 @@ const SWAP_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Subcommand)]
 pub enum Tmux {
-    /// Put ptyrc under this tmux session: same windows, now piloted
+    /// Put ptyrc under this tmux session: same windows, piloted
     Attach(Attach),
     /// Take ptyrc away: the tmux session goes on, plain
     Detach(Target),
-    /// Detach, then attach: a new driver, with the apps of the old one
+    /// Detach, then attach: a new driver, the same apps
     Restart(Attach),
     /// The driver over a client of a session, in place of this process
     #[command(hide = true)]
@@ -40,8 +40,7 @@ pub enum Tmux {
 pub struct Attach {
     #[command(flatten)]
     target: Target,
-    /// Run a client app on the session: `--app fishes`, `--app "fishes
-    /// -a"`; repeatable
+    /// Start an app too: `--app "fishes -a"`; repeatable
     #[arg(long, value_name = "APP")]
     app: Vec<String>,
 }
@@ -54,8 +53,7 @@ pub struct Target {
     /// Socket name of the tmux server, as `tmux -L`
     #[arg(short = 'L', value_name = "NAME", conflicts_with = "socket")]
     socket_name: Option<String>,
-    /// Socket path of the tmux server, as `tmux -S` [default: the server
-    /// of this pane, else tmux's]
+    /// Socket path, as `tmux -S` [default: this pane's]
     #[arg(short = 'S', value_name = "PATH")]
     socket: Option<String>,
 }
