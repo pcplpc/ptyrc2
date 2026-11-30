@@ -13,11 +13,14 @@ random = [[], ["-a"]]
 # It reads nothing: the driver places the widget. Hover on its own
 # widget, the default profile, pokes the fire.
 
+[permissions]
+front-widget = "with -a, the fire in front of the text"
+
 [options]
 blocks = { type = "bool", default = false, short = "b", doc = "half blocks" }
 logs = { type = "bool", default = false, short = "l", doc = "a candle, a brazier, logs, a mantel" }
 cycle = { type = "bool", default = false, short = "c", doc = "it burns down, a log is put on" }
 sparks = { type = "bool", default = false, short = "k", doc = "sparks rise" }
 glow = { type = "bool", default = false, short = "g", doc = "the light of the fire" }
-all = { type = "bool", default = false, short = "a", doc = "-b -l -c -k -g" }
+all = { type = "bool", default = false, short = "a", needs = ["front-widget"], doc = "-b -l -c -k -g, in front of the text" }
 burn = { type = "float", default = 3600.0, doc = "with -c: seconds from a log to the next, more than 0" }

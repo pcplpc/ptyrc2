@@ -12,7 +12,8 @@
 // dish, a brazier, logs in a hearth (border `hearth`); in glyphs too
 // without `-b`. `-c`: it burns down to embers over `--burn` seconds,
 // then a log is put on. `-k`: sparks rise and die. `-g`: the light of
-// the fire, a halo; with `-l`, the bricks behind the logs. `-a`: all.
+// the fire, a halo; with `-l`, the bricks behind the logs. `-a`: all,
+// in front of the text (`front-widget`; `--back` keeps it behind).
 // Hover (`Poke`): the flames rise and sparks fly for a few seconds.
 
 import { exit, log, period, random } from "ptyrc";
@@ -485,7 +486,7 @@ export function init(args) {
   const lk = look({ ...o, seed });
   const poke = new Poke();
   const render = (w, h) => scene(start(lk) + deck.now / 1000, w, h, lk, poke.age(deck.now));
-  deck = new Deck({ border: o.logs ? HEARTH : "round" });
+  deck = new Deck({ border: o.logs ? HEARTH : "round", ...(args.all === true ? { layer: "front" } : {}) });
   // The next draw shows it: no draw of its own.
   deck.add("fire", SIZES, render, {
     hover: () => {
