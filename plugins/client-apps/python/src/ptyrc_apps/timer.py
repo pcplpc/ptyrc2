@@ -576,8 +576,9 @@ def _near(p: tuple[float, float], a: Dot, b: Dot, reach: float) -> bool:
 
 def spin(k: int, turn: float, look: Look) -> Rows:
     """The glass turning over, all in braille: half a turn as `turn`
-    goes from 0 to 1, the sand of the end in its bulb; made smaller
-    while it does not fit the box."""
+    goes from 0 to 1; made smaller while it does not fit the box. The
+    sand: that of the end in its bulb, then, from the half, that of the
+    start upside down, so the last frame is the glass of the start."""
     w, h = 2 * k + 1, 2 * k + 2
     turn = min(1.0, max(0.0, turn))
     angle = math.pi * turn * turn * (3 - 2 * turn)
@@ -589,7 +590,10 @@ def spin(k: int, turn: float, look: Look) -> Rows:
         hh / (abs(hw * sin) + abs(hh * cos)),
     )
     cx, cy = hw - 0.5, hh - 0.5
-    heap = sand(k, grains(k))[1]
+    if turn < 0.5:
+        heap = sand(k, grains(k))[1]
+    else:
+        heap = frozenset((2 * w - 1 - x, 4 * h - 1 - y) for x, y in sand(k, 0)[0])
     right, low, mid = 2 * w - 1, 4 * h - 4, 4 * (k + 1)
     walls = (
         ((0, 3), (right, 3)),

@@ -510,8 +510,9 @@ function near(px, py, s) {
 const spins = new Map(); // the last turn of each glass and look
 
 /** The glass turning over, all in Braille: half a turn as `turn` goes
- * from 0 to 1, the sand of the end in its bulb; made smaller while it
- * does not fit the box. */
+ * from 0 to 1; made smaller while it does not fit the box. The sand:
+ * that of the end in its bulb, then, from the half, that of the start
+ * upside down, so the last frame is the glass of the start. */
 export function spin(k, turn, l) {
   const kept = spins.get(`${k}:${l.colour}`);
   if (kept && kept[0] === turn) return kept[1];
@@ -525,7 +526,9 @@ export function spin(k, turn, l) {
   const scale = Math.min(1, hw / (Math.abs(hw * cos) + Math.abs(hh * sin)), hh / (Math.abs(hw * sin) + Math.abs(hh * cos)));
   const cx = hw - 0.5;
   const cy = hh - 0.5;
-  const heap = new Set(sand(k, grains(k))[1].map(([x, y]) => key(x, y)));
+  const heap = new Set(
+    t < 0.5 ? sand(k, grains(k))[1].map(([x, y]) => key(x, y)) : sand(k, 0)[0].map(([x, y]) => key(2 * w - 1 - x, 4 * h - 1 - y)),
+  );
   const [right, low, mid] = [2 * w - 1, 4 * h - 4, 4 * (k + 1)];
   const reach = 0.5 / scale;
   const plates = [

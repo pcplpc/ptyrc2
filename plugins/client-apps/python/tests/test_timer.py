@@ -225,6 +225,11 @@ def test_spin(k: int) -> None:
     assert dots("".join(start[h // 2 :])) > 1.5 * dots("".join(start[: h // 2]))
     assert dots("".join(end[: h // 2])) > 1.5 * dots("".join(end[h // 2 :]))
     assert len({tuple(rows) for rows in frames}) == 11
+    # The last frame: the sand of the start, in the cells of the glass.
+    first = plain(timer.glass(k, timer.State(length=10.0, left=10.0), PLAIN), w)
+    for i in range(k):
+        cells = slice(i + 1, 2 * k - i)
+        assert end[1 + i][cells] == first[1 + i][cells]
     state = timer.State(length=10.0, left=10.0, index=1, turn=0.5)
     assert plain(timer.glass(k, state, PLAIN), w) == frames[5]
 
