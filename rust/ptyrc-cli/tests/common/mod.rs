@@ -36,18 +36,25 @@ impl Sandbox {
         self.dir.join("config")
     }
 
+    /// The directories of the test, never the user's; no public registry,
+    /// no shipped store app.
+    fn dirs(&self) -> Vec<(&'static str, PathBuf)> {
+        vec![
+            ("XDG_RUNTIME_DIR", self.dir.clone()),
+            ("XDG_CONFIG_HOME", self.config()),
+            ("XDG_DATA_HOME", self.dir.join("data")),
+            ("XDG_STATE_HOME", self.dir.join("state")),
+            ("XDG_CACHE_HOME", self.dir.join("cache")),
+            // A path that is no directory.
+            ("PTYRC_STORE_APPS", self.dir.join("shipped")),
+            ("PTYRC_NO_DEFAULT_REGISTRY", PathBuf::from("1")),
+        ]
+    }
+
     pub fn ptyrc(&self) -> Command {
         let mut command = Command::new(BIN);
         command
-            .env("XDG_RUNTIME_DIR", &self.dir)
-            .env("XDG_CONFIG_HOME", self.config())
-            // Never the public registry.
-            .env("PTYRC_NO_DEFAULT_REGISTRY", "1")
-            .env("XDG_DATA_HOME", self.dir.join("data"))
-            .env("XDG_STATE_HOME", self.dir.join("state"))
-            .env("XDG_CACHE_HOME", self.dir.join("cache"))
-            // No shipped store app: a path that is no directory.
-            .env("PTYRC_STORE_APPS", self.dir.join("shipped"))
+            .envs(self.dirs())
             .env_remove("PTYRC_SESSION")
             .env_remove("PTYRC_SOCKET");
         command
@@ -89,25 +96,14 @@ impl Sandbox {
 
     /// The environment of a program hosted on a pty of the test.
     pub fn env(&self) -> Vec<(String, String)> {
-        vec![
-            (
-                "XDG_RUNTIME_DIR".to_string(),
-                self.dir.to_string_lossy().into_owned(),
-            ),
-            (
-                "XDG_CONFIG_HOME".to_string(),
-                self.config().to_string_lossy().into_owned(),
-            ),
-            // No shipped store app: a path that is no directory.
-            (
-                "PTYRC_STORE_APPS".to_string(),
-                self.dir.join("shipped").to_string_lossy().into_owned(),
-            ),
-            // Never the public registry.
-            ("PTYRC_NO_DEFAULT_REGISTRY".to_string(), "1".to_string()),
-            ("PS1".to_string(), "$ ".to_string()),
-            ("ENV".to_string(), String::new()),
-        ]
+        let mut env: Vec<(String, String)> = self
+            .dirs()
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string_lossy().into_owned()))
+            .collect();
+        env.push(("PS1".to_string(), "$ ".to_string()));
+        env.push(("ENV".to_string(), String::new()));
+        env
     }
 }
 
