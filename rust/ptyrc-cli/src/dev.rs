@@ -174,7 +174,7 @@ pub enum Dev {
         #[arg(long, value_name = "NAME")]
         remote: Option<String>,
     },
-    /// Publish the app at DIR to a registry server, no git, no account:
+    /// Publish the app at each DIR to a registry server, no git, no account:
     /// checked, text only, a Rust app built (when rustc is there), the
     /// files the app uses packed (`left out: ...` names the others),
     /// pushed; then `ptyrc store add HOST/NAME` installs it. The first
@@ -407,7 +407,7 @@ pub fn dev(common: &Common, verb: Dev) -> Result<ExitCode, Fail> {
             is_dir(&dir)?;
             app::run(common, &dir, &args, untimed)
         }
-        Dev::Push(args) => push::push(args),
+        Dev::Push(args) => push::push(common.json, args),
         Dev::Build { dir, out, force } => push::build_out(&here(dir), &out, force),
         Dev::Vet { dir, out, force } => vet::vet(&here(dir), out.as_deref(), force),
         Dev::Entry { dir, remote } => entry(&dir.unwrap_or_else(|| ".".into()), remote),

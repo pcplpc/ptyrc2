@@ -8,14 +8,16 @@ use crate::store::io_text;
 use clap::Args;
 use ptyrc_store::install::StoreLock;
 use ptyrc_store::push::{self, Pushed};
-use ptyrc_store::registry::Registry;
+use ptyrc_store::registry::{self, Registry, read_pointer};
 use ptyrc_store::sync::{self, Synced};
 use ptyrc_store::{
-    Checked, DirTree, Dirs, Entry, ErrorKind, Origin, Registries, Subset, build, check_all,
-    sha256_hex, tar, tokens, tree,
+    Checked, DirTree, Dirs, Entry, ErrorKind, Origin, Registries, Subset, Version, build,
+    check_all, sha256_hex, tar, tokens, tree,
 };
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::SystemTime;
 
 /// The bound on a description, characters: one line of the registry's
 /// page on a 375px screen.
@@ -23,8 +25,9 @@ const MAX_DESCRIPTION: usize = 64;
 
 #[derive(Args)]
 pub struct PushArgs {
-    /// The app's directory [default: .]
-    dir: Option<PathBuf>,
+    /// The apps' directories, each in turn [default: .]
+    #[arg(value_name = "DIR")]
+    dirs: Vec<PathBuf>,
     /// The commit at HEAD of the app's repository, pushed there first: its
     /// origin from the git remote, not an archive
     #[arg(long)]
@@ -48,7 +51,9 @@ pub struct PushArgs {
     #[arg(long)]
     show_token: bool,
     /// Check, build and pack, print what is left out, the revision and
-    /// the size; send nothing
+    /// the size, and how the registry lists that revision; send nothing.
+    /// Status 0: each the registry's latest; 3: one not, or the registry
+    /// not read
     #[arg(long)]
     dry_run: bool,
 }
@@ -152,23 +157,45 @@ fn refused(name: &str, e: ptyrc_store::Error) -> Fail {
     Fail::from(e)
 }
 
-pub fn push(args: PushArgs) -> Result<ExitCode, Fail> {
-    let dir = args.dir.clone().unwrap_or_else(|| ".".into());
-    is_dir(&dir)?;
-    let ok = match checked(&dir, true) {
-        Ok(c) => c,
-        Err(status) => return Ok(status),
+/// Status of a dry run: a revision not the registry's latest, or the
+/// registry not read.
+const NOT_LATEST: u8 = 3;
+
+/// One app pushed, or dry run: its status and its object of `--json`.
+struct Done {
+    status: u8,
+    sent: bool,
+    value: Value,
+}
+
+impl Done {
+    /// Problems said on stderr by [`report`]: status 1.
+    fn problems(dir: &Path) -> Done {
+        Done {
+            status: 1,
+            sent: false,
+            value: json!({"dir": dir.display().to_string(), "status": 1, "error": "problems, on stderr"}),
+        }
+    }
+}
+
+/// The first status not 0, an error before [`NOT_LATEST`].
+fn worse(a: u8, b: u8) -> u8 {
+    match (a, b) {
+        (0, x) | (x, 0) | (NOT_LATEST, x) => x,
+        (a, _) => a,
+    }
+}
+
+pub fn push(json: bool, args: PushArgs) -> Result<ExitCode, Fail> {
+    let apps = match args.dirs.is_empty() {
+        true => vec![PathBuf::from(".")],
+        false => args.dirs.clone(),
     };
-    let app = &ok.manifest.app;
-    let description = args.description.as_deref().unwrap_or(&app.summary);
-    let n = description.chars().count();
-    if n > MAX_DESCRIPTION {
+    if apps.len() > 1 && (args.token.is_some() || args.description.is_some()) {
         return Err(Fail::usage(
-            match &args.description {
-                Some(_) => format!("--description: {n} characters"),
-                None => format!("the summary, the default description: {n} characters"),
-            },
-            format!("{MAX_DESCRIPTION} at most; --description TEXT"),
+            format!("--token, --description: one app; {} given", apps.len()),
+            "one DIR with --token or --description",
         ));
     }
     let dirs = Dirs::from_env()?;
@@ -178,61 +205,290 @@ pub fn push(args: PushArgs) -> Result<ExitCode, Fail> {
         (true, None) => registries.list.iter().find(|r| r.api.is_some()),
         _ => Some(server(&dirs, &registries, args.registry.as_deref())?),
     };
-    if args.git {
-        return push_git(&args, &dir, &ok, description, &dirs, target);
-    }
-    let (packed, left) = match pack_used(&dir, &ok) {
-        Ok(p) => p,
-        Err(status) => return Ok(status),
+    let copy = match (args.dry_run, target) {
+        (true, Some(r)) => Some(fetched(&dirs, r).map(|()| r)),
+        _ => None,
     };
-    if !left.is_empty() {
+    let (mut status, mut sent, mut out) = (0, false, Vec::new());
+    for dir in &apps {
+        let done = one(&args, dir, &dirs, target, copy.as_ref(), json).unwrap_or_else(|f| {
+            eprintln!("ptyrc: {}", f.message);
+            if let Some(h) = f.hint.as_deref().filter(|h| !h.is_empty()) {
+                eprintln!("  {h}");
+            }
+            Done {
+                status: f.status,
+                sent: false,
+                value: json!({"dir": dir.display().to_string(), "status": f.status, "error": f.message}),
+            }
+        });
+        status = worse(status, done.status);
+        sent |= done.sent;
+        out.push(done.value);
+    }
+    if let (true, Some(r)) = (sent, target) {
+        resync(&dirs, r);
+    }
+    if json {
+        crate::print_json(&Value::Array(out), false);
+    }
+    Ok(ExitCode::from(status))
+}
+
+/// The copy of `r` a dry run compares with: fetched unless younger than
+/// [`Registry::max_age`]. `Err`: why it is not read.
+fn fetched(dirs: &Dirs, r: &Registry) -> Result<(), String> {
+    let _lock = StoreLock::take(dirs, || {
+        eprintln!("ptyrc: another ptyrc is installing; waiting")
+    })
+    .map_err(|e| e.message)?;
+    match sync::sync(r, SystemTime::now(), Some(r.max_age())) {
+        Synced::Local | Synced::Fresh | Synced::Fetched { .. } => Ok(()),
+        Synced::Stale { error, .. } | Synced::Missing { error } => Err(error.message),
+    }
+}
+
+/// How the registry lists a revision.
+enum Listed {
+    /// No registry server to compare with.
+    Nowhere,
+    /// The registry not read: why.
+    Unread(String),
+    /// The name not listed: the first push answers its token.
+    NewName,
+    /// The name listed, not the revision; `token`: one held or given.
+    New {
+        latest: Option<Version>,
+        token: bool,
+    },
+    /// The newest version not yanked.
+    Latest,
+    /// Listed, not the latest: yanked, or older.
+    Older {
+        yanked: bool,
+        latest: Option<Version>,
+    },
+}
+
+/// `rev` of `origin` in the copy `copy`.
+fn listing(copy: &Result<&Registry, String>, origin: &Origin, rev: &str, token: bool) -> Listed {
+    let r = match copy {
+        Ok(r) => r,
+        Err(e) => return Listed::Unread(e.clone()),
+    };
+    let Some(rel) = origin.registry_path() else {
+        return Listed::Nowhere;
+    };
+    let p = match read_pointer(&r.dir, &rel, origin) {
+        Err(e) => return Listed::Unread(e.message),
+        Ok(None) => return Listed::NewName,
+        Ok(Some(p)) => p,
+    };
+    let latest = registry::latest(&p).cloned();
+    match p.versions.iter().find(|v| v.commit == rev) {
+        None => Listed::New { latest, token },
+        Some(_) if !p.yanked && latest.as_ref().is_some_and(|l| l.commit == rev) => Listed::Latest,
+        Some(v) => Listed::Older {
+            yanked: p.yanked || v.yanked,
+            latest,
+        },
+    }
+}
+
+/// `SHORT (DATE, TIER)`.
+fn named(v: &Version) -> String {
+    match &v.date {
+        Some(d) => format!("{} ({d}, {})", short(&v.commit), v.tier.as_str()),
+        None => format!("{} ({})", short(&v.commit), v.tier.as_str()),
+    }
+}
+
+fn version_json(v: Option<&Version>) -> Value {
+    v.map_or(Value::Null, |v| {
+        json!({"rev": v.commit, "tier": v.tier.as_str(), "date": v.date.map(|d| d.to_string())})
+    })
+}
+
+impl Listed {
+    fn status(&self) -> u8 {
+        match self {
+            Listed::Nowhere | Listed::Latest => 0,
+            _ => NOT_LATEST,
+        }
+    }
+
+    /// What follows `nothing sent`.
+    fn text(&self) -> String {
+        match self {
+            Listed::Nowhere => String::new(),
+            Listed::Unread(e) => format!("; the registry not read: {e}"),
+            Listed::NewName => "; a new name: the first push answers its token".into(),
+            Listed::New { latest, token } => {
+                let mut s = match latest {
+                    Some(l) => format!("; not listed: the latest is {}", named(l)),
+                    None => "; not listed".into(),
+                };
+                if !token {
+                    s.push_str("; no token here: refused without --token");
+                }
+                s
+            }
+            Listed::Latest => "; the registry's latest".into(),
+            Listed::Older { yanked: true, .. } => "; listed, yanked".into(),
+            Listed::Older { latest, .. } => match latest {
+                Some(l) => format!("; listed, not the latest: {}", named(l)),
+                None => "; listed, not the latest".into(),
+            },
+        }
+    }
+
+    fn json(&self) -> Value {
+        let (listed, latest, token, error) = match self {
+            Listed::Nowhere => return Value::Null,
+            Listed::Unread(e) => ("unread", None, None, Some(e.as_str())),
+            Listed::NewName => ("new-name", None, None, None),
+            Listed::New { latest, token } => ("new", latest.as_ref(), Some(*token), None),
+            Listed::Latest => ("latest", None, None, None),
+            Listed::Older {
+                yanked: true,
+                latest,
+            } => ("yanked", latest.as_ref(), None, None),
+            Listed::Older { latest, .. } => ("older", latest.as_ref(), None, None),
+        };
+        json!({"listed": listed, "latest": version_json(latest), "token": token, "error": error})
+    }
+}
+
+/// Whether a push of `name` would send a token: `--token`, or one of
+/// tokens.toml.
+fn has_token(args: &PushArgs, dirs: &Dirs, host: &str, name: &str) -> Result<bool, Fail> {
+    Ok(args.token.is_some() || tokens::get(dirs, host, name)?.is_some())
+}
+
+/// The app at `dir`, pushed or dry run.
+fn one(
+    args: &PushArgs,
+    dir: &Path,
+    dirs: &Dirs,
+    target: Option<&Registry>,
+    copy: Option<&Result<&Registry, String>>,
+    json: bool,
+) -> Result<Done, Fail> {
+    is_dir(dir)?;
+    let ok = match checked(dir, true) {
+        Ok(c) => c,
+        Err(_) => return Ok(Done::problems(dir)),
+    };
+    let app = &ok.manifest.app;
+    let description = args.description.as_deref().unwrap_or(&app.summary);
+    let n = description.chars().count();
+    if n > MAX_DESCRIPTION {
+        return Err(Fail::usage(
+            match &args.description {
+                Some(_) => format!("--description: {n} characters"),
+                None => format!(
+                    "{}: the summary, the default description: {n} characters",
+                    app.id
+                ),
+            },
+            format!("{MAX_DESCRIPTION} at most; --description TEXT"),
+        ));
+    }
+    if args.git {
+        return push_git(args, dir, &ok, description, dirs, target, copy, json);
+    }
+    let (archive, left) = match pack_used(dir, &ok) {
+        Ok(p) => p,
+        Err(_) => return Ok(Done::problems(dir)),
+    };
+    if !left.is_empty() && !json {
         println!("left out: {}", left.join(", "));
     }
-    let archive = packed;
     let rev = sha256_hex(&archive);
     let host = target.and_then(Registry::api_host);
-    let id = match &host {
-        Some(h) => Origin::parse(&format!("{h}/{}", app.id))?.id(),
-        None => app.id.clone(),
+    let origin = match &host {
+        Some(h) => Some(Origin::parse(&format!("{h}/{}", app.id))?),
+        None => None,
     };
+    let id = origin.as_ref().map_or_else(|| app.id.clone(), Origin::id);
+    let mut value = json!({
+        "dir": dir.display().to_string(),
+        "kind": "tar",
+        "id": id,
+        "version": app.version,
+        "rev": rev,
+        "size": archive.len(),
+        "left_out": left,
+        "sent": false,
+    });
     if args.dry_run {
-        println!(
-            "{id} {}: revision {rev}, {} bytes; nothing sent",
-            app.version,
-            archive.len()
-        );
-        return Ok(ExitCode::SUCCESS);
+        let listed = match (copy, &origin, &host) {
+            (Some(c), Some(o), Some(h)) => listing(c, o, &rev, has_token(args, dirs, h, &app.id)?),
+            _ => Listed::Nowhere,
+        };
+        if !json {
+            println!(
+                "{id} {}: revision {rev}, {} bytes; nothing sent{}",
+                app.version,
+                archive.len(),
+                listed.text()
+            );
+        }
+        value["registry"] = listed.json();
+        return Ok(Done {
+            status: listed.status(),
+            sent: false,
+            value,
+        });
     }
     let r = target.expect("a registry when not a dry run");
     let (base, host) = (r.api.as_deref().expect("api"), host.expect("api host"));
     let token = match &args.token {
         Some(t) => Some(t.clone()),
-        None => tokens::get(&dirs, &host, &app.id)?,
+        None => tokens::get(dirs, &host, &app.id)?,
     };
     let pushed = push::push_tar(base, &archive, Some(description), token.as_deref())
         .map_err(|e| refused(&id, e))?;
-    keep_token(
-        &dirs,
-        &host,
+    let answered = keep_token(dirs, &host, &pushed, args.token.as_deref())?;
+    if !json {
+        println!(
+            "pushed {id} {} at {}, {}, {} bytes{}",
+            app.version,
+            short(&pushed.rev),
+            pushed.tier,
+            archive.len(),
+            if pushed.created {
+                ""
+            } else {
+                "; listed already"
+            }
+        );
+        println!("others install it: ptyrc store add {id}");
+    }
+    sent_json(
+        &mut value,
         &pushed,
-        args.token.as_deref(),
-        args.show_token,
-    )?;
-    resync(&dirs, r);
-    println!(
-        "pushed {id} {} at {}, {}, {} bytes{}",
-        app.version,
-        short(&pushed.rev),
-        pushed.tier,
-        archive.len(),
-        if pushed.created {
-            ""
-        } else {
-            "; listed already"
-        }
+        answered.filter(|_| args.show_token),
+        json,
     );
-    println!("others install it: ptyrc store add {id}");
-    Ok(ExitCode::SUCCESS)
+    Ok(Done {
+        status: 0,
+        sent: true,
+        value,
+    })
+}
+
+/// The fields of a push done; `token`, shown (`--show-token`).
+fn sent_json(value: &mut Value, pushed: &Pushed, token: Option<String>, json: bool) {
+    value["sent"] = json!(true);
+    value["tier"] = json!(pushed.tier);
+    value["created"] = json!(pushed.created);
+    if let Some(t) = token {
+        match json {
+            true => value["token"] = json!(t),
+            false => println!("token {t}"),
+        }
+    }
 }
 
 /// The archive of the files the app uses ([`tree::used`]), and those
@@ -273,16 +529,15 @@ fn short(rev: &str) -> &str {
     &rev[..rev.len().min(12)]
 }
 
-/// A token answered: written to tokens.toml, said once; printed only
-/// with `show`. None answered: `given` (`--token`), which the registry
-/// took, is written when tokens.toml holds another or none.
+/// A token answered: written to tokens.toml, said once, returned. None
+/// answered: `given` (`--token`), which the registry took, is written
+/// when tokens.toml holds another or none.
 fn keep_token(
     dirs: &Dirs,
     host: &str,
     pushed: &Pushed,
     given: Option<&str>,
-    show: bool,
-) -> Result<(), Fail> {
+) -> Result<Option<String>, Fail> {
     let Some(t) = &pushed.token else {
         if let Some(g) = given
             && tokens::get(dirs, host, &pushed.name)?.as_deref() != Some(g)
@@ -294,7 +549,7 @@ fn keep_token(
                 dirs.tokens().display()
             );
         }
-        return Ok(());
+        return Ok(None);
     };
     tokens::set(dirs, host, &pushed.name, t)?;
     eprintln!(
@@ -302,13 +557,10 @@ fn keep_token(
         pushed.name,
         dirs.tokens().display()
     );
-    if show {
-        println!("token {t}");
-    }
-    Ok(())
+    Ok(Some(t.clone()))
 }
 
-/// The copy of `r` fetched again, the push in it; a failure is a
+/// The copy of `r` fetched again, the pushes in it; a failure is a
 /// warning.
 fn resync(dirs: &Dirs, r: &Registry) {
     let Ok(_lock) = StoreLock::take(dirs, || {
@@ -317,7 +569,7 @@ fn resync(dirs: &Dirs, r: &Registry) {
         return;
     };
     if let Synced::Stale { error, .. } | Synced::Missing { error } =
-        sync::sync(r, std::time::SystemTime::now(), None)
+        sync::sync(r, SystemTime::now(), None)
     {
         eprintln!("ptyrc: warning: {}", error.message);
         eprintln!("  ptyrc store sync, later");
@@ -326,6 +578,7 @@ fn resync(dirs: &Dirs, r: &Registry) {
 
 /// `--git`: HEAD of the repository holding `dir`, clean and on its
 /// remote.
+#[allow(clippy::too_many_arguments)]
 fn push_git(
     args: &PushArgs,
     dir: &Path,
@@ -333,7 +586,9 @@ fn push_git(
     description: &str,
     dirs: &Dirs,
     target: Option<&Registry>,
-) -> Result<ExitCode, Fail> {
+    copy: Option<&Result<&Registry, String>>,
+    json: bool,
+) -> Result<Done, Fail> {
     let GitApp {
         remote,
         pointer,
@@ -365,18 +620,36 @@ fn push_git(
     }
     let text = git_raw(dir, &["show", &format!("{commit}:{manifest}")])?;
     let id = origin.id();
+    let version = &ok.manifest.app.version;
+    let mut value = json!({
+        "dir": dir.display().to_string(),
+        "kind": "git",
+        "id": id,
+        "version": version,
+        "rev": commit,
+        "sent": false,
+    });
+    let host = target.and_then(Registry::api_host);
     if args.dry_run {
-        println!(
-            "{id} {}: commit {commit}; nothing sent",
-            ok.manifest.app.version
-        );
-        return Ok(ExitCode::SUCCESS);
+        let listed = match (copy, &host) {
+            (Some(c), Some(h)) => listing(c, &origin, &commit, has_token(args, dirs, h, &id)?),
+            _ => Listed::Nowhere,
+        };
+        if !json {
+            println!(
+                "{id} {version}: commit {commit}; nothing sent{}",
+                listed.text()
+            );
+        }
+        value["registry"] = listed.json();
+        return Ok(Done {
+            status: listed.status(),
+            sent: false,
+            value,
+        });
     }
     let r = target.expect("a registry when not a dry run");
-    let (base, host) = (
-        r.api.as_deref().expect("api"),
-        r.api_host().expect("api host"),
-    );
+    let (base, host) = (r.api.as_deref().expect("api"), host.expect("api host"));
     let token = match &args.token {
         Some(t) => Some(t.clone()),
         None => tokens::get(dirs, &host, &id)?,
@@ -391,21 +664,31 @@ fn push_git(
         token.as_deref(),
     )
     .map_err(|e| refused(&id, e))?;
-    keep_token(dirs, &host, &pushed, args.token.as_deref(), args.show_token)?;
-    resync(dirs, r);
-    println!(
-        "pushed {id} {} at {}, {}{}",
-        ok.manifest.app.version,
-        short(&pushed.rev),
-        pushed.tier,
-        if pushed.created {
-            ""
-        } else {
-            "; listed already"
-        }
+    let answered = keep_token(dirs, &host, &pushed, args.token.as_deref())?;
+    if !json {
+        println!(
+            "pushed {id} {version} at {}, {}{}",
+            short(&pushed.rev),
+            pushed.tier,
+            if pushed.created {
+                ""
+            } else {
+                "; listed already"
+            }
+        );
+        println!("others install it: ptyrc store add {id}");
+    }
+    sent_json(
+        &mut value,
+        &pushed,
+        answered.filter(|_| args.show_token),
+        json,
     );
-    println!("others install it: ptyrc store add {id}");
-    Ok(ExitCode::SUCCESS)
+    Ok(Done {
+        status: 0,
+        sent: true,
+        value,
+    })
 }
 
 /// The store's build of the checked tree at `dir`, in a new 0700

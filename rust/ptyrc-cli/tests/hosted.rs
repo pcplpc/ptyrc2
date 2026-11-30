@@ -765,6 +765,121 @@ fn push_search_add_update() {
     let _ = &mut other;
 }
 
+/// `dev push --dry-run DIR...`: each revision against the registry's
+/// listing; status 0 when each is the latest, else 3; nothing sent.
+#[test]
+fn push_dry_run_compares() {
+    if !curl() {
+        return;
+    }
+    let stub = Stub::new();
+    let r = Root::new("compare");
+    let (sand, dune) = (r.dir.join("sand"), r.dir.join("dune"));
+    script_app(&sand, "sand", "0.1.0");
+    script_app(&dune, "dune", "0.1.0");
+    let (s, d) = (sand.to_str().unwrap(), dune.to_str().unwrap());
+    r.add_registry(&stub);
+    let dry = |args: &[&str]| {
+        let mut a = vec!["dev", "push", "--dry-run"];
+        a.extend(args);
+        r.ptyrc(&a)
+    };
+    let says = |out: &Out, status: i32, want: &str| {
+        assert_eq!(out.status, status, "{}{}", out.stdout, out.stderr);
+        assert!(out.stdout.contains(want), "{want:?} not in {}", out.stdout);
+    };
+
+    says(
+        &dry(&[s]),
+        3,
+        "nothing sent; a new name: the first push answers its token",
+    );
+    assert!(stub.pushes().is_empty());
+    r.ptyrc(&["dev", "push", s]).ok();
+    let rev1 = rev_of(&dry(&[s]));
+    says(&dry(&[s]), 0, "nothing sent; the registry's latest\n");
+
+    // A newer one pushed: the first is listed, not the latest.
+    script_app(&sand, "sand", "0.2.0");
+    r.ptyrc(&["dev", "push", s]).ok();
+    let rev2 = rev_of(&dry(&[s]));
+    script_app(&sand, "sand", "0.1.0");
+    assert_eq!(rev_of(&dry(&[s])), rev1);
+    says(
+        &dry(&[s]),
+        3,
+        &format!("; listed, not the latest: {}", &rev2[..12]),
+    );
+
+    // Changed: not listed; without a token, said.
+    script_app(&sand, "sand", "0.3.0");
+    says(
+        &dry(&[s]),
+        3,
+        &format!("; not listed: the latest is {}", &rev2[..12]),
+    );
+    std::fs::remove_file(r.dirs().tokens()).unwrap();
+    says(&dry(&[s]), 3, "; no token here: refused without --token");
+    says(
+        &dry(&[s, "--token", "tok-sand"]),
+        3,
+        &format!("the latest is {}", &rev2[..12]),
+    );
+    assert!(!dry(&[s, "--token", "tok-sand"]).stdout.contains("no token"));
+    assert_eq!(stub.pushes().len(), 2, "a dry run sends nothing");
+
+    // Several: a line each; the status of the one not the latest.
+    script_app(&sand, "sand", "0.2.0");
+    let out = dry(&[s, d]);
+    says(&out, 3, "/sand 0.2.0: revision ");
+    says(&out, 3, "/dune 0.1.0: revision ");
+    dry(&[s, d, "--token", "t"]).fails(2, "--token, --description: one app", "one DIR");
+
+    // --json: an array, an object an app; nothing else on stdout.
+    let out = r.ptyrc(&["--json", "dev", "push", "--dry-run", s, d]);
+    assert_eq!(out.status, 3, "{}", out.stderr);
+    let j: Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(j[0]["rev"], rev2.as_str());
+    assert_eq!(j[0]["kind"], "tar");
+    assert_eq!(j[0]["sent"], false);
+    assert_eq!(j[0]["registry"]["listed"], "latest");
+    assert_eq!(j[1]["registry"]["listed"], "new-name");
+    assert_eq!(j[1]["registry"]["latest"], Value::Null);
+    let out = r.ptyrc(&[
+        "--json",
+        "dev",
+        "push",
+        "--dry-run",
+        d,
+        "--registry",
+        "test",
+    ]);
+    let j: Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(j.as_array().unwrap().len(), 1);
+
+    // --json, pushed: the tier, whether new.
+    let out = r.ptyrc(&["--json", "dev", "push", d]);
+    out.ok();
+    let j: Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(
+        (&j[0]["sent"], &j[0]["created"], &j[0]["tier"]),
+        (
+            &Value::Bool(true),
+            &Value::Bool(true),
+            &Value::from("untested")
+        )
+    );
+    says(&dry(&[s, d]), 0, "/dune 0.1.0: revision ");
+
+    // The registry not read: said, status 3.
+    let other = Root::new("compare-closed");
+    other
+        .ptyrc(&["store", "registry", "add", "gone", &closed_port(), "--api"])
+        .ok();
+    let out = other.ptyrc(&["dev", "push", "--dry-run", s]);
+    says(&out, 3, "; the registry not read: ");
+}
+
 #[test]
 fn hosted_registry_not_fetched() {
     if !curl() {
@@ -1057,9 +1172,11 @@ fn push_leaves_out_unused() {
             ("README.md", "# sand\n".into()),
         ],
     );
+    // Not listed yet: status 3.
     let dry = r.ptyrc(&["dev", "push", app.to_str().unwrap(), "--dry-run"]);
+    assert_eq!(dry.status, 3, "{}", dry.stderr);
     assert!(
-        dry.ok().stdout.contains("left out: notes.bin, old.js\n"),
+        dry.stdout.contains("left out: notes.bin, old.js\n"),
         "{}",
         dry.stdout
     );

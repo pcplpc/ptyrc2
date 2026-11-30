@@ -74,7 +74,9 @@ revision.
 - Authors: `ptyrc dev check`, then `ptyrc dev push`: the files the app
   uses packed and sent (`left out: ...` names the others); it prints
   `ptyrc store add HOST/NAME`. The revision is the sha256 of the
-  archive.
+  archive. `ptyrc dev push --dry-run DIR...` sends nothing: each
+  revision against the registry's listing (`the registry's latest`,
+  `not listed`, ...); status 0 when each is the latest, else 3.
 - An archive holds text only (UTF-8, no NUL byte: no image, no binary)
   and the files the app uses (`ptyrc-store` README, Used files). The
   builder runs `ptyrc dev vet` on it; status 1 (a problem of the

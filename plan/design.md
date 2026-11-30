@@ -2416,7 +2416,7 @@ ptyrc dev new NAME [--rust] ; dev check [DIR] ; dev entry [DIR]
       [--event T:TOPIC:JSON]... [--NAME VALUE...] ; dev test [DIR]
       --unit [FILE] ; dev test [DIR] --cases [NAME...] [--bless] ;
       dev probe git [DIR] | system [--parts P,...] ; dev run [--untimed]
-      [DIR] [--NAME VALUE...] ; dev push [DIR] [--git [--remote NAME]]
+      [DIR] [--NAME VALUE...] ; dev push [DIR...] [--git [--remote NAME]]
       [--registry NAME] [--description TEXT] [--token TOKEN]
       [--show-token] [--dry-run] ; dev build [DIR] --out FILE [--force]
       ; dev vet [DIR] [--out FILE] [--force]
@@ -2483,7 +2483,7 @@ lists it. A Rust app is built here; without `rustc`, or with
 sha256, imports of `ptyrc` only). HTTP by the system `curl`, else
 `python3` (its standard library; `PTYRC_HTTP=curl|python` forces one).
 
-`ptyrc dev push [DIR]` (`dev/push.rs`): `dev check`'s checks and no
+`ptyrc dev push [DIR...]` (`dev/push.rs`), each DIR in turn: `dev check`'s checks and no
 `TODO`, every file text (UTF-8, no NUL), a Rust app built when `rustc`
 is there; then the files the app uses (`tree::used`; the others said,
 `left out: ...`) packed (`.tar.gz`, one byte string a tree) and
@@ -2491,7 +2491,16 @@ is there; then the files the app uses (`tree::used`; the others said,
 clean and on its remote, `POST /v1/push/git`. To `--registry`, else the
 first `api` of `store.toml`. The first push of a name answers its token,
 written to `<config>/ptyrc/tokens.toml` (`["HOST"] NAME = "TOKEN"`,
-0600); a later push sends it. Prints `ptyrc store add ID`. `ptyrc dev
+0600); a later push sends it. Prints `ptyrc store add ID`. Several
+DIR: no `--token`, `--description`; the registry synced once, after.
+`--dry-run`: nothing sent; the registry's copy synced (`MAX_AGE_API`)
+and the revision named against it: its latest, listed and older or
+yanked, not listed (and no token held), a new name, or the registry not
+read. Status 0 when each is the latest, or no registry server; 3
+otherwise; a problem of an app (1, 2, 5) before 3. `--json`: an array,
+an object per DIR (`dir`, `kind`, `id`, `version`, `rev`, `size`,
+`left_out`, `sent`; dry run `registry`: `listed`, `latest`, `token`,
+`error`; pushed `tier`, `created`, `token` with `--show-token`). `ptyrc dev
 build [DIR] --out FILE`: the store's build, the work in a new directory
 of `TMPDIR`; a script app: status 2. `ptyrc dev vet [DIR] [--out FILE]`
 (`dev/vet.rs`), what a registry's builder runs on an archive: the
