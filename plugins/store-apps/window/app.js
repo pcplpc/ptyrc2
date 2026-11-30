@@ -13,7 +13,8 @@
 // meadow. `-l`: ridges, trees, houses lit at night; `-y`: the season of
 // the date; `-w`: the weather of the day; `-p`: birds, smoke, a
 // balloon, a meteor, a plane, the stars twinkle; `-c`: curtains and a
-// cat on the sill (`mouser.js`); `-a`: all, and the place of the day.
+// cat on the sill (`mouser.js`); `-a`: all, the place of the day, in
+// front of the text (`front-widget`; `--back` keeps it behind).
 // Indoors, the mullions, the curtains and the cat: colours that stand
 // out from the view behind them and from each other (`room`), lit by a
 // lamp at night. The pointer over the window: the curtains move aside,
@@ -764,7 +765,7 @@ export function init(args) {
   base = seconds();
   pointer = new Pointer(() => seconds() - base);
   cat = new Cat();
-  deck = new Deck({ border: BORDER });
+  deck = new Deck({ border: BORDER, ...(o.all ? { layer: "front" } : {}) });
   deck.add(
     "window",
     SIZES,

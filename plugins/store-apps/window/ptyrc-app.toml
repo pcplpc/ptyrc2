@@ -12,6 +12,7 @@ random = [[], ["-a"]]
 
 [permissions]
 clock = "the time of day and the season; without it, those of the start of the session"
+front-widget = "with -a, the window in front of the text"
 
 [options]
 land = { type = "bool", default = false, short = "l", doc = "ridges, trees, houses lit at night" }
@@ -19,7 +20,7 @@ seasons = { type = "bool", default = false, short = "y", doc = "the season of th
 sky = { type = "bool", default = false, short = "w", doc = "the weather of the day: clouds, rain, fog, snow" }
 passing = { type = "bool", default = false, short = "p", doc = "birds, smoke, a balloon, a meteor; the stars twinkle" }
 cosy = { type = "bool", default = false, short = "c", doc = "curtains, a cat on the sill" }
-all = { type = "bool", default = false, short = "a", doc = "-l -y -w -p -c, the place of the day" }
+all = { type = "bool", default = false, short = "a", needs = ["front-widget"], doc = "-l -y -w -p -c, the place of the day, in front of the text" }
 place = { type = "string", choices = ["countryside", "sea", "mountain", "city", "random"], doc = "what is outside [default: countryside]" }
 weather = { type = "string", choices = ["clear", "clouds", "rain", "fog", "snow"], doc = "this weather, not the day's" }
 random = { type = "bool", default = false, short = "r", doc = "at random, what is not given: the land, the season, the time, the weather; another at each run" }

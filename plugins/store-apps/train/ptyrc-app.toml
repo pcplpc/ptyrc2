@@ -12,6 +12,7 @@ random = [[], ["-a"]]
 
 [permissions]
 clock = "the time of day and the season; without it, those of the start of the session"
+front-widget = "with -a, the view in front of the text"
 
 [options]
 land = { type = "bool", default = false, short = "l", doc = "far ridges, trees, houses, what brushes the glass" }
@@ -19,7 +20,7 @@ poles = { type = "bool", default = false, short = "p", doc = "poles and the sagg
 events = { type = "bool", default = false, short = "e", doc = "a tunnel, a bridge, a train the other way, a crossing, a station" }
 seasons = { type = "bool", default = false, short = "y", doc = "the season of the date" }
 sky = { type = "bool", default = false, short = "w", doc = "the weather of the day: clouds, rain, fog, snow" }
-all = { type = "bool", default = false, short = "a", doc = "-l -p -e -y -w, the line of the day" }
+all = { type = "bool", default = false, short = "a", needs = ["front-widget"], doc = "-l -p -e -y -w, the line of the day, in front of the text" }
 line = { type = "string", choices = ["plain", "coast", "alps", "desert", "city", "random"], doc = "where it runs [default: plain]" }
 weather = { type = "string", choices = ["clear", "clouds", "rain", "fog", "snow"], doc = "this weather, not the day's" }
 after = { type = "float", default = 0.0, doc = "seconds into the trip it starts at [default: 0]" }

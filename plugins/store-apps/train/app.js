@@ -14,7 +14,8 @@
 // wire; `-e`: one event a `CYCLE`: a tunnel, a truss over a river, a
 // train the other way, a level crossing, a station where it stops;
 // `-y`: the season of the date; `-w`: the weather of the day; `-a`:
-// all, and the line of the day. The pointer on the glass: a breath of
+// all, the line of the day, in front of the text (`front-widget`;
+// `--back` keeps it behind). The pointer on the glass: a breath of
 // fog, gone in `KEEP` seconds. `-r`: what is not given, drawn (`drawn`
 // of `sky.js`) from the launcher's seed.
 
@@ -694,7 +695,7 @@ export function init(args) {
   base = s - after;
   frame = Math.floor(after * FPS);
   pointer = new Pointer(() => seconds() - base, KEEP);
-  deck = new Deck({ border: BORDER });
+  deck = new Deck({ border: BORDER, ...(o.all ? { layer: "front" } : {}) });
   deck.add(
     "train",
     SIZES,
