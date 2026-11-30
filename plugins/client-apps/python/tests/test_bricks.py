@@ -1036,6 +1036,25 @@ def test_bricks_all(session: Pilot) -> None:
 
     def look(host: str) -> bool:
         seen.update(host)
+        # One racket, its score and the best, a ball, bricks of several kinds.
+        return (
+            host.count("(━━━)") == 1
+            and all(it in host for it in ("◆", "best", "⟦=⟧"))
+            and not {*"▲▼"} & {*host}
+            and bool(seen & {*"▀▄"})
+            and len(seen & {*"≡⟨oO*"}) >= 3
+        )
+
+    watch(session, lambda: bricks.main(args, seconds=4), look)
+
+
+def test_bricks_all_two(session: Pilot) -> None:
+    page(session)
+    args = ["-s", session.session, "--seed", "4", "--speed", "60", "-a", "-m"]
+    seen: set[str] = set()
+
+    def look(host: str) -> bool:
+        seen.update(host)
         # Two rackets and their scores, a ball, bricks of several kinds.
         return (
             host.count("(━━━)") >= 2

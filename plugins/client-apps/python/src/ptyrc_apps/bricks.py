@@ -4,7 +4,8 @@
     ptyrc run vim long-file.txt      # or less, man
     ptyrc-app bricks
     ptyrc-app bricks -r -b           # rules and bonuses
-    ptyrc-app bricks -a              # the arcade
+    ptyrc-app bricks -a              # the arcade, one racket
+    ptyrc-app bricks -a -m           # two rackets
     ptyrc-app bricks --grab          # the arrows are yours
 
 What it shows:
@@ -36,7 +37,7 @@ keeps the bottom, the top sends the ball back. 30 s with
 no brick broken: the game starts again, on a new map, the rackets
 elsewhere; the scores stay.
 
-More, each on its own flag; `-a` for all (see `_bricks`):
+More, each on its own flag; `-a`: `-r -b -e` (see `_bricks`):
 
 - `-r`: rules. Bricks that take three hits; loose ones that fall when
   touched and kill the racket under them; bumpers that send the ball
@@ -53,8 +54,8 @@ More, each on its own flag; `-a` for all (see `_bricks`):
   apart. Face to face, one of the two keeps away for 2 to 3 s.
 - `-e`: particles, a trail, combos, a best score.
 
-`--grab`, not in `-a`: the four arrows of the host keyboard are taken
-before the program and move the racket; with `-m`, the bottom one, the
+`-m`, `--grab`: not in `-a`. `--grab`: the four arrows of the host
+keyboard are taken before the program and move the racket; with `-m`, the bottom one, the
 other plays alone. A press moves it for `HELD` steps, `REACH_X` cells
 a step along the row or one row a step: a key held down, repeated by
 the terminal, keeps it going; the opposite arrow stops it. The racket
@@ -1857,7 +1858,7 @@ def main(argv: Sequence[str] | None = None, *, seconds: float | None = None) -> 
         action="store_true",
         help="particles, a trail, combos, a best score",
     )
-    out.add_argument("-a", "--all", action="store_true", help="-r -b -m -e")
+    out.add_argument("-a", "--all", action="store_true", help="-r -b -e")
     out.add_argument(
         "--grab",
         action="store_true",
@@ -1866,7 +1867,7 @@ def main(argv: Sequence[str] | None = None, *, seconds: float | None = None) -> 
     )
     args = _cli.parse(out, argv)
     if args.all:
-        args.rules = args.bonuses = args.multiplayer = args.effects = True
+        args.rules = args.bonuses = args.effects = True
     if args.speed <= 0:
         out.error("--speed must be positive")
     return _cli.run(lambda pilot, args: app(pilot, args, seconds), args)
