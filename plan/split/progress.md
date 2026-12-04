@@ -31,8 +31,9 @@ another agent's staged deletions.
 
 ## Open: G2
 
-S3's verdict: the trait is proven, with reservations. The owner has
-not said go. No seam package starts before that.
+S3's verdict: the trait is proven, with reservations. The
+verification below passed and supports go. The owner has not said go.
+No seam package starts before that.
 
 - 17 hooks (no `on_keys` yet), 23 `Lx` calls. To add in S5: `on_keys`,
   `modal`, `can_ask`, `spawn`, `restart`.
@@ -47,18 +48,26 @@ not said go. No seam package starts before that.
   possible after a pause mid-hover); `unscrolled` no longer limits
   origins at completion.
 
-## Open: verification of main
+## Verification of main: passed
 
-No full run has passed on `main` as it stands (S3, P0, R3 and the
-preset removal together). S3's e2e (render, tmux-attach, manage, tuis)
-and its bench were killed by the lack of memory.
+Run on 2026-12-04 at `c43bf9a` (S3, P0, R3 and the preset removal
+together), by `temp/split/checks/g2/run.sh`, no agent running. Raw
+result: `temp/split/checks/g2/summary.txt`.
 
-`temp/split/checks/g2/run.sh` runs all of it: Rust, Python, the six
-e2e, then the bench, the pre-seam binary
-(`temp/split/bench-old/ptyrc`) against the new, five rounds. Result in
-`temp/split/checks/g2/summary.txt`. Started 16:09 on 2026-12-04; read
-it, or run it again on a quiet machine. Phase 1 asks for the bench at
-this point.
+- Rust: 1026 pass, 3 fail, 23 ignored, load falling from 15. The three
+  (`ptyrc-box` `hostile`, `ptyrc-cli` `deck` and `dev examples`) are
+  known timing tests; each passed rerun alone at load 4 to 9.
+- Python: 1177 pass.
+- e2e: frames 102, heat 10, render 10, tmux-attach 48, manage 27,
+  tuis 60; all pass.
+- Bench, engine, the pre-seam binary (`temp/split/bench-old/ptyrc`)
+  against the new, alternating, five rounds, load 3 to 18. Median of
+  the five: key latency 381 µs before, 374 µs after; throughput 35.4
+  MiB/s before, 53.6 after. No regression. The load was not low: the
+  absolute numbers are noisy, the comparison holds.
+
+This is the bench phase 1 asks for. On a new machine, run `run.sh`
+again first.
 
 ## Open: for the owner
 
