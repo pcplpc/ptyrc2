@@ -815,6 +815,7 @@ dependencies = [
  "ptyrc-draw-snow",
  "ptyrc-proto",
  "ptyrc-rules",
+ "ptyrc-store",
  "ptyrc-vt",
  "seccompiler",
  "serde_json",
