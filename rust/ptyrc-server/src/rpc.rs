@@ -65,11 +65,7 @@ fn view_rect(engine: &ScreenEngine, id: FrameId, rect: Option<[u16; 4]>) -> Resu
 fn rect_text(grid: &Grid, rect: Rect) -> Vec<String> {
     (rect.y..rect.bottom())
         .map(|row| {
-            let text: String = (rect.x..rect.right())
-                .map(|col| grid.cell(col, row))
-                .filter(|c| c.width != 0)
-                .map(|c| c.text.as_str())
-                .collect();
+            let text = ptyrc_core::plugin::row_text(grid, rect, row);
             text.trim_end_matches(' ').to_string()
         })
         .collect()
