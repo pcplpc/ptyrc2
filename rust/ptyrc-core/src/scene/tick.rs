@@ -30,16 +30,7 @@ impl Scene {
         let mut rev = self.rev;
 
         // Spots held by auto sprites, for `taken`.
-        let mut spots: Vec<(SpriteId, FrameId, Rect)> = self
-            .sprites
-            .iter()
-            .filter(|s| s.hidden.is_none())
-            .filter_map(|s| {
-                let (x, y) = s.auto.spot?;
-                let (w, h) = s.size();
-                Some((s.id, s.frame?, Rect::new(x, y, w, h)))
-            })
-            .collect();
+        let mut spots = self.spots();
 
         for sprite in &mut self.sprites {
             if sprite.hidden.is_some() {
@@ -67,18 +58,7 @@ impl Scene {
             }
 
             // Where an effect that looks stands: screen cell, frame position.
-            let stand = match (&sprite.body, info.as_ref().filter(|i| i.usable)) {
-                (Body::Fx(fx), Some(i)) if base.is_some() && fx.effect.looks() != Looks::No => {
-                    sprite.locate(i, cursor).map(|(x, y)| {
-                        let origin = (
-                            i.origin.x + x - i.rect.x as i64,
-                            i.origin.y + y - i.rect.y as i64,
-                        );
-                        ((x, y), origin, *i)
-                    })
-                }
-                _ => None,
-            };
+            let stand = stand(sprite, &info, base, cursor);
 
             match &mut sprite.body {
                 Body::Anim(anim) if anim.timed && !held => {
@@ -168,129 +148,7 @@ impl Scene {
                 }
             }
 
-            if let Some(m) = &mut sprite.mover
-                && step
-            {
-                let dt = now.saturating_sub(m.last).as_secs_f64();
-                m.last = now;
-                m.vel.0 += m.motion.ax * dt;
-                m.vel.1 += m.motion.ay * dt;
-                m.off.0 += m.vel.0 * dt;
-                m.off.1 += m.vel.1 * dt;
-            }
-
-            match &sprite.anchor {
-                Anchor::Text {
-                    text,
-                    regex,
-                    ignore_case,
-                    nth,
-                    ..
-                } => {
-                    sprite.text_at = sprite.frame.and_then(|id| {
-                        let query = TextQuery {
-                            pattern: text.clone(),
-                            regex: *regex,
-                            ignore_case: *ignore_case,
-                        };
-                        let matches = surfaces.find(id, &query, true);
-                        let near = sprite.text_at.and_then(|(old, _)| {
-                            matches
-                                .iter()
-                                .filter(|m| (m.y - old.y).abs() <= TEXT_STICKY_ROWS)
-                                .min_by_key(|m| ((m.y - old.y).abs(), (m.x - old.x).abs()))
-                        });
-                        near.or_else(|| matches.get(*nth))
-                            .map(|m| (FramePos { x: m.x, y: m.y }, m.len))
-                    });
-                }
-                Anchor::Auto { auto } => {
-                    if let Some(info) = info.as_ref().filter(|i| i.usable) {
-                        let (w, h) = sprite.size();
-                        let fits =
-                            |(x, y): (u16, u16)| x + w <= info.rect.w && y + h <= info.rect.h;
-                        let state = &mut sprite.auto;
-                        if state.spot.is_some_and(|s| !fits(s)) {
-                            state.spot = None;
-                        }
-                        if state.spot.is_none() || now >= state.next_check {
-                            state.next_check = now + PLACE_EVERY;
-                            let taken: Vec<Rect> = spots
-                                .iter()
-                                .filter(|(id, frame, _)| *id != sprite.id && *frame == info.id)
-                                .map(|(_, _, r)| *r)
-                                .collect();
-                            let found = surfaces
-                                .place(info.id, w, h, auto.prefer, &taken)
-                                .filter(|s| fits(*s));
-                            match (state.spot, found) {
-                                (None, found) => state.spot = found,
-                                (Some(spot), Some(new)) if new != spot => match state.pending {
-                                    Some((cand, since)) if cand == new => {
-                                        if now.saturating_sub(since) >= REPLACE_AFTER {
-                                            state.spot = Some(new);
-                                            state.pending = None;
-                                        }
-                                    }
-                                    _ => state.pending = Some((new, now)),
-                                },
-                                _ => state.pending = None,
-                            }
-                            spots.retain(|(id, _, _)| *id != sprite.id);
-                            if let Some((x, y)) = state.spot {
-                                spots.push((sprite.id, info.id, Rect::new(x, y, w, h)));
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
-
-            let mut screen = info
-                .as_ref()
-                .filter(|i| i.usable)
-                .and_then(|i| sprite.locate(i, cursor));
-
-            // Bounce on the edges of the view.
-            if let (Some((x, y)), Some(info), Some(m)) = (screen, &info, &mut sprite.mover)
-                && m.motion.bounce
-            {
-                let (w, h) = match &sprite.body {
-                    Body::Anim(a) => (a.frames[a.cur].width(), a.frames[a.cur].height()),
-                    Body::Fx(f) => (f.canvas.width(), f.canvas.height()),
-                };
-                let r = info.rect;
-                let (mut nx, mut ny) = (x, y);
-                if w <= r.w {
-                    if x < r.x as i64 {
-                        nx = r.x as i64;
-                        m.vel.0 = m.vel.0.abs();
-                    } else if x + w as i64 > r.right() as i64 {
-                        nx = r.right() as i64 - w as i64;
-                        m.vel.0 = -m.vel.0.abs();
-                    }
-                }
-                if h <= r.h {
-                    if y < r.y as i64 {
-                        ny = r.y as i64;
-                        m.vel.1 = m.vel.1.abs();
-                    } else if y + h as i64 > r.bottom() as i64 {
-                        ny = r.bottom() as i64 - h as i64;
-                        m.vel.1 = -m.vel.1.abs();
-                    }
-                }
-                m.off.0 += (nx - x) as f64;
-                m.off.1 += (ny - y) as f64;
-                screen = Some((nx, ny));
-            }
-
-            sprite.shown |= screen.is_some();
-            let clip = info.map_or(sprite.clip, |i| i.rect);
-            if screen != sprite.screen || (screen.is_some() && clip != sprite.clip) {
-                sprite.screen = screen;
-                sprite.clip = clip;
-                dirty = true;
-            }
+            dirty |= place_sprite(sprite, info, &mut spots, surfaces, cursor, step, now);
         }
 
         if !dead.is_empty() {
@@ -336,4 +194,178 @@ impl Scene {
         }
         wake
     }
+
+    /// Spots held by the auto sprites shown: `(sprite, frame, rect)`.
+    fn spots(&self) -> Vec<(SpriteId, FrameId, Rect)> {
+        self.sprites
+            .iter()
+            .filter(|s| s.hidden.is_none())
+            .filter_map(|s| {
+                let (x, y) = s.auto.spot?;
+                let (w, h) = s.size();
+                Some((s.id, s.frame?, Rect::new(x, y, w, h)))
+            })
+            .collect()
+    }
+}
+
+/// Where an effect that looks stands: screen cell, frame position, frame.
+type Stand = ((i64, i64), (i64, i64), SurfaceInfo);
+
+/// Finds where an effect that looks stands.
+fn stand(
+    sprite: &Sprite,
+    info: &Option<SurfaceInfo>,
+    base: Option<&Grid>,
+    cursor: (u16, u16),
+) -> Option<Stand> {
+    match (&sprite.body, info.as_ref().filter(|i| i.usable)) {
+        (Body::Fx(fx), Some(i)) if base.is_some() && fx.effect.looks() != Looks::No => {
+            sprite.locate(i, cursor).map(|(x, y)| {
+                let origin = (
+                    i.origin.x + x - i.rect.x as i64,
+                    i.origin.y + y - i.rect.y as i64,
+                );
+                ((x, y), origin, *i)
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Moves a sprite, follows its anchor and places it on the screen;
+/// returns whether its place changed.
+fn place_sprite(
+    sprite: &mut Sprite,
+    info: Option<SurfaceInfo>,
+    spots: &mut Vec<(SpriteId, FrameId, Rect)>,
+    surfaces: &dyn Surfaces,
+    cursor: (u16, u16),
+    step: bool,
+    now: Duration,
+) -> bool {
+    let mut dirty = false;
+    if let Some(m) = &mut sprite.mover
+        && step
+    {
+        let dt = now.saturating_sub(m.last).as_secs_f64();
+        m.last = now;
+        m.vel.0 += m.motion.ax * dt;
+        m.vel.1 += m.motion.ay * dt;
+        m.off.0 += m.vel.0 * dt;
+        m.off.1 += m.vel.1 * dt;
+    }
+
+    match &sprite.anchor {
+        Anchor::Text {
+            text,
+            regex,
+            ignore_case,
+            nth,
+            ..
+        } => {
+            sprite.text_at = sprite.frame.and_then(|id| {
+                let query = TextQuery {
+                    pattern: text.clone(),
+                    regex: *regex,
+                    ignore_case: *ignore_case,
+                };
+                let matches = surfaces.find(id, &query, true);
+                let near = sprite.text_at.and_then(|(old, _)| {
+                    matches
+                        .iter()
+                        .filter(|m| (m.y - old.y).abs() <= TEXT_STICKY_ROWS)
+                        .min_by_key(|m| ((m.y - old.y).abs(), (m.x - old.x).abs()))
+                });
+                near.or_else(|| matches.get(*nth))
+                    .map(|m| (FramePos { x: m.x, y: m.y }, m.len))
+            });
+        }
+        Anchor::Auto { auto } => {
+            if let Some(info) = info.as_ref().filter(|i| i.usable) {
+                let (w, h) = sprite.size();
+                let fits = |(x, y): (u16, u16)| x + w <= info.rect.w && y + h <= info.rect.h;
+                let state = &mut sprite.auto;
+                if state.spot.is_some_and(|s| !fits(s)) {
+                    state.spot = None;
+                }
+                if state.spot.is_none() || now >= state.next_check {
+                    state.next_check = now + PLACE_EVERY;
+                    let taken: Vec<Rect> = spots
+                        .iter()
+                        .filter(|(id, frame, _)| *id != sprite.id && *frame == info.id)
+                        .map(|(_, _, r)| *r)
+                        .collect();
+                    let found = surfaces
+                        .place(info.id, w, h, auto.prefer, &taken)
+                        .filter(|s| fits(*s));
+                    match (state.spot, found) {
+                        (None, found) => state.spot = found,
+                        (Some(spot), Some(new)) if new != spot => match state.pending {
+                            Some((cand, since)) if cand == new => {
+                                if now.saturating_sub(since) >= REPLACE_AFTER {
+                                    state.spot = Some(new);
+                                    state.pending = None;
+                                }
+                            }
+                            _ => state.pending = Some((new, now)),
+                        },
+                        _ => state.pending = None,
+                    }
+                    spots.retain(|(id, _, _)| *id != sprite.id);
+                    if let Some((x, y)) = state.spot {
+                        spots.push((sprite.id, info.id, Rect::new(x, y, w, h)));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    let mut screen = info
+        .as_ref()
+        .filter(|i| i.usable)
+        .and_then(|i| sprite.locate(i, cursor));
+
+    // Bounce on the edges of the view.
+    if let (Some((x, y)), Some(info), Some(m)) = (screen, &info, &mut sprite.mover)
+        && m.motion.bounce
+    {
+        let (w, h) = match &sprite.body {
+            Body::Anim(a) => (a.frames[a.cur].width(), a.frames[a.cur].height()),
+            Body::Fx(f) => (f.canvas.width(), f.canvas.height()),
+        };
+        let r = info.rect;
+        let (mut nx, mut ny) = (x, y);
+        if w <= r.w {
+            if x < r.x as i64 {
+                nx = r.x as i64;
+                m.vel.0 = m.vel.0.abs();
+            } else if x + w as i64 > r.right() as i64 {
+                nx = r.right() as i64 - w as i64;
+                m.vel.0 = -m.vel.0.abs();
+            }
+        }
+        if h <= r.h {
+            if y < r.y as i64 {
+                ny = r.y as i64;
+                m.vel.1 = m.vel.1.abs();
+            } else if y + h as i64 > r.bottom() as i64 {
+                ny = r.bottom() as i64 - h as i64;
+                m.vel.1 = -m.vel.1.abs();
+            }
+        }
+        m.off.0 += (nx - x) as f64;
+        m.off.1 += (ny - y) as f64;
+        screen = Some((nx, ny));
+    }
+
+    sprite.shown |= screen.is_some();
+    let clip = info.map_or(sprite.clip, |i| i.rect);
+    if screen != sprite.screen || (screen.is_some() && clip != sprite.clip) {
+        sprite.screen = screen;
+        sprite.clip = clip;
+        dirty = true;
+    }
+    dirty
 }

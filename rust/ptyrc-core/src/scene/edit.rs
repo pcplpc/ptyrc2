@@ -192,61 +192,12 @@ impl Scene {
         }
         // An effect of the same name is tuned: it keeps its state.
         // Another one, or an effect in place of a content, starts.
-        let mut started = None;
-        if let Some(fx) = &patch.effect {
-            match &mut self.sprites[index].body {
-                Body::Fx(old) if old.name == fx.name => {
-                    old.effect.tune(&fx.params).map_err(SceneError::BadParams)?;
-                    old.next = now;
-                }
-                _ => {
-                    let make = self.effects.get(&fx.name).ok_or_else(|| {
-                        SceneError::BadParams(format!("unknown effect: {}", fx.name))
-                    })?;
-                    started = Some((
-                        fx.name.clone(),
-                        make(&fx.params).map_err(SceneError::BadParams)?,
-                    ));
-                }
-            }
-        }
+        let started = self.start_effect(index, &patch, now)?;
         let rows = match &patch.rows {
             Some(rows) => Some(self.grid_rows(index, rows, &patch)?),
             None => None,
         };
-        // Exhaustive: a new member is either a change of what the sprite
-        // draws or said not to be.
-        let SpritePatch {
-            frame: f0,
-            anchor: f1,
-            content: f2,
-            frames: f3,
-            looping: f4,
-            effect: f5,
-            layer: f6,
-            blend: f7,
-            panel: f8,
-            alpha: f9,
-            z: f10,
-            ttl_ms: f11,
-            persist: f12,
-            motion: f13,
-            rows: _,
-        } = &patch;
-        let only_rows = f0.is_none()
-            && f1.is_none()
-            && f2.is_none()
-            && f3.is_none()
-            && f4.is_none()
-            && f5.is_none()
-            && f6.is_none()
-            && f7.is_none()
-            && f8.is_none()
-            && f9.is_none()
-            && f10.is_none()
-            && f11.is_none()
-            && f12.is_none()
-            && f13.is_none();
+        let only_rows = only_rows(&patch);
         let rev = self.bump();
         let body = if patch.content.is_some() || patch.frames.is_some() {
             let looping = patch.looping.unwrap_or_default();
@@ -388,4 +339,73 @@ impl Scene {
         }
         Ok((all, out))
     }
+
+    /// Tunes the effect of a sprite of the same name, or makes the one
+    /// that replaces it.
+    fn start_effect(
+        &mut self,
+        index: usize,
+        patch: &SpritePatch,
+        now: Duration,
+    ) -> Result<Option<Started>, SceneError> {
+        let mut started = None;
+        if let Some(fx) = &patch.effect {
+            match &mut self.sprites[index].body {
+                Body::Fx(old) if old.name == fx.name => {
+                    old.effect.tune(&fx.params).map_err(SceneError::BadParams)?;
+                    old.next = now;
+                }
+                _ => {
+                    let make = self.effects.get(&fx.name).ok_or_else(|| {
+                        SceneError::BadParams(format!("unknown effect: {}", fx.name))
+                    })?;
+                    started = Some((
+                        fx.name.clone(),
+                        make(&fx.params).map_err(SceneError::BadParams)?,
+                    ));
+                }
+            }
+        }
+        Ok(started)
+    }
+}
+
+/// An effect a patch starts: its name and the effect.
+type Started = (String, Box<dyn Effect>);
+
+/// Whether a patch changes the rows of a grid and nothing else.
+fn only_rows(patch: &SpritePatch) -> bool {
+    // Exhaustive: a new member is either a change of what the sprite
+    // draws or said not to be.
+    let SpritePatch {
+        frame: f0,
+        anchor: f1,
+        content: f2,
+        frames: f3,
+        looping: f4,
+        effect: f5,
+        layer: f6,
+        blend: f7,
+        panel: f8,
+        alpha: f9,
+        z: f10,
+        ttl_ms: f11,
+        persist: f12,
+        motion: f13,
+        rows: _,
+    } = patch;
+    f0.is_none()
+        && f1.is_none()
+        && f2.is_none()
+        && f3.is_none()
+        && f4.is_none()
+        && f5.is_none()
+        && f6.is_none()
+        && f7.is_none()
+        && f8.is_none()
+        && f9.is_none()
+        && f10.is_none()
+        && f11.is_none()
+        && f12.is_none()
+        && f13.is_none()
 }
