@@ -13,7 +13,7 @@ mod files;
 pub mod focus;
 mod grab;
 mod grants;
-pub use grab::{key_len, name as key_name};
+pub use grab::{key_len, name as key_name, named_keys};
 #[cfg(test)]
 mod glyph_tests;
 mod hands;

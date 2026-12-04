@@ -125,6 +125,17 @@ pub(crate) fn incomplete(bytes: &[u8]) -> usize {
     if whole { 0 } else { last.len() }
 }
 
+/// Names of the keys of `bytes`, keys and no paste, as [`name`] gives
+/// them. Releases, reports and keys with no name are dropped.
+pub fn named_keys(bytes: &[u8]) -> Vec<String> {
+    sort_keys(bytes, "", "", true, |_| true)
+        .taken
+        .into_iter()
+        .filter(|(_, key)| !is_release(key) && !is_report(key))
+        .filter_map(|(name, _)| name)
+        .collect()
+}
+
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
@@ -410,6 +421,12 @@ fn modified(key: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_keys_drop_releases_and_reports() {
+        let bytes = b"\x1b[Aa\x1b[97;1:3u\x1b[<0;1;1M\x1b[I\r";
+        assert_eq!(named_keys(bytes), ["up", "a", "enter"]);
+    }
 
     #[test]
     fn names() {
