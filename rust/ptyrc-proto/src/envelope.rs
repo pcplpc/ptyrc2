@@ -17,6 +17,83 @@ pub const TOPICS: [&str; 15] = [
     "colors", "widgets", "apps", "move", "exit",
 ];
 
+/// Methods of the protocol.
+pub const METHODS: [&str; 73] = [
+    "auth",
+    "session.info",
+    "session.resize",
+    "session.colors",
+    "session.handoff",
+    "screen.text",
+    "screen.shape",
+    "screen.cells",
+    "screen.find",
+    "screen.cursor",
+    "screen.wait",
+    "input.send",
+    "input.click",
+    "input.grab",
+    "input.release",
+    "tape.status",
+    "tape.step",
+    "tape.seek",
+    "tape.play",
+    "tape.pause",
+    "tape.quit",
+    "frame.list",
+    "frame.text",
+    "frame.heat",
+    "frame.idle",
+    "frame.get",
+    "frame.at",
+    "draw.put",
+    "draw.update",
+    "draw.remove",
+    "draw.clear",
+    "draw.list",
+    "draw.ext",
+    "draw.exts",
+    "layer.define",
+    "layer.list",
+    "widget.declare",
+    "widget.show",
+    "widget.set",
+    "widget.hide",
+    "widget.ask",
+    "widget.release",
+    "widget.focus",
+    "widget.blur",
+    "widget.list",
+    "widget.borders",
+    "app.list",
+    "app.start",
+    "app.enrol",
+    "app.stop",
+    "app.pause",
+    "app.resume",
+    "app.restart",
+    "app.forget",
+    "app.move",
+    "app.permissions",
+    "app.result",
+    "clock.now",
+    "clock.zone",
+    "storage.get",
+    "storage.set",
+    "storage.remove",
+    "storage.list",
+    "file.stat",
+    "file.read",
+    "file.list",
+    "file.write",
+    "probe.git",
+    "probe.system",
+    "batch",
+    "subscribe",
+    "debug.overlay",
+    "debug.dump",
+];
+
 /// Client to server. `id` is echoed as given.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Request {
@@ -176,6 +253,18 @@ impl Incoming {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn methods_and_topics_once() {
+        let mut methods = METHODS.to_vec();
+        methods.sort_unstable();
+        methods.dedup();
+        assert_eq!(methods.len(), METHODS.len());
+        let mut topics = TOPICS.to_vec();
+        topics.sort_unstable();
+        topics.dedup();
+        assert_eq!(topics.len(), TOPICS.len());
+    }
 
     #[test]
     fn request_defaults() {
