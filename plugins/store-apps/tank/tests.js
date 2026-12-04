@@ -24,24 +24,33 @@ export function test_options() {
   assertEqual(options({ random: true }).species, true);
 }
 
-export function test_bounds() {
-  for (const more of [{}, MORE])
-    for (const [w, h] of TANKS)
-      for (const seed of range(4)) {
-        const tank = new Tank(w, h, seeded(seed), more);
-        const low = more.decorate ? h - 2 : h - 1;
-        for (let i = 0; i < 150; i++) {
-          tank.step(TICK);
-          assertEqual(
-            plain(tank).map((t) => [...t].length),
-            Array(h).fill(w),
-          );
-          for (const fish of tank.school) {
-            const [x, y, glyph] = fish.cell;
-            assert(0 <= x && x <= w - glyph.length && 1 <= y && y <= low, JSON.stringify([w, h, x, y]));
-          }
+/** Each variant, 4 seeds, 150 ticks: rows of `w` cells, each fish in
+ * the water. */
+function bounds(more) {
+  for (const [w, h] of TANKS)
+    for (const seed of range(4)) {
+      const tank = new Tank(w, h, seeded(seed), more);
+      const low = more.decorate ? h - 2 : h - 1;
+      for (let i = 0; i < 150; i++) {
+        tank.step(TICK);
+        assertEqual(
+          plain(tank).map((t) => [...t].length),
+          Array(h).fill(w),
+        );
+        for (const fish of tank.school) {
+          const [x, y, glyph] = fish.cell;
+          assert(0 <= x && x <= w - glyph.length && 1 <= y && y <= low, JSON.stringify([w, h, x, y]));
         }
       }
+    }
+}
+
+export function test_bounds() {
+  bounds({});
+}
+
+export function test_bounds_all() {
+  bounds(MORE);
 }
 
 export function test_school() {

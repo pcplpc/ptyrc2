@@ -141,10 +141,19 @@ export class Tank {
   /** The tank as rows of runs, `w` cells each. */
   rows() {
     const { w, h, t } = this;
-    const grid = Array.from({ length: h }, () => Array.from({ length: w }, () => ({ t: " " })));
-    const put = (x, y, glyph, style) => {
-      if (0 <= x && x < w && 0 <= y && y < h && glyph !== " ") grid[y][x] = { t: glyph, ...style };
+    // A cell drawn: `[glyph, style, key]`, `key` that of its run: the
+    // cell but its text, as JSON; the others are spaces. `drawn`: the
+    // columns drawn of each row, repeats included.
+    const grid = Array.from({ length: h }, () => []);
+    const drawn = Array.from({ length: h }, () => []);
+    const key = (style) => JSON.stringify({ t: "", ...style });
+    const put = (x, y, glyph, style, k) => {
+      if (0 <= x && x < w && 0 <= y && y < h && glyph !== " ") {
+        grid[y][x] = [glyph, style, k ?? key(style)];
+        drawn[y].push(x);
+      }
     };
+    const styled = (style) => [style, key(style)];
     const stand = (front) => {
       for (const [shape, x0, ink, ahead, phase] of this.decor) {
         if (ahead !== front) continue;
@@ -157,15 +166,17 @@ export class Tank {
     };
     if (this.top) {
       // The surface: ripples that drift.
+      const water = WATER.map((c) => styled({ fg: c, dim: true }));
       for (let x = 0; x < w; x++) {
         const wave = Math.sin(0.9 * x - 1.7 * t) + Math.sin(0.37 * x + 0.9 * t);
-        if (wave > -0.6) put(x, 0, wave < 0.9 ? "~" : "≈", { fg: WATER[wave > 0.3 ? 1 : 0], dim: true });
+        if (wave > -0.6) put(x, 0, wave < 0.9 ? "~" : "≈", ...water[wave > 0.3 ? 1 : 0]);
       }
     }
     if (this.sand) {
+      const sand = SAND.map((c) => styled({ fg: c, dim: true }));
       for (let x = 0; x < w; x++) {
         const grain = Math.floor((x * 2654435761 + w * 40503) / 128);
-        put(x, this.floor, ".,.:. .._"[grain % 9], { fg: SAND[grain % 3], dim: true });
+        put(x, this.floor, ".,.:. .._"[grain % 9], ...sand[grain % 3]);
       }
     }
     stand(false);
@@ -177,18 +188,29 @@ export class Tank {
     }
     for (const fish of this.school) {
       const [x, y, glyph] = fish.cell;
-      [...glyph].forEach((ch, dx) => put(x + dx, y, ch, { fg: fish.color, bold: true }));
+      const look = styled({ fg: fish.color, bold: true });
+      [...glyph].forEach((ch, dx) => put(x + dx, y, ch, ...look));
     }
     stand(true);
-    return grid.map((row) => {
+    const space = key({});
+    // Runs of equal keys; spaces a span at once.
+    return grid.map((row, y) => {
       const runs = [];
-      let key = null;
-      for (const cell of row) {
-        const k = JSON.stringify({ ...cell, t: "" });
-        if (runs.length && k === key) runs[runs.length - 1].t += cell.t;
-        else runs.push({ ...cell });
-        key = k;
+      let last = null;
+      const add = (text, k, style) => {
+        if (runs.length && k === last) runs[runs.length - 1].t += text;
+        else runs.push({ t: text, ...style });
+        last = k;
+      };
+      let x = 0;
+      for (const at of Int32Array.from(drawn[y]).sort()) {
+        if (at < x) continue;
+        if (at > x) add(" ".repeat(at - x), space);
+        const [glyph, style, k] = row[at];
+        add(glyph, k, style);
+        x = at + 1;
       }
+      if (x < w) add(" ".repeat(w - x), space);
       return runs;
     });
   }
