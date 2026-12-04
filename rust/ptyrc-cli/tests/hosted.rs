@@ -565,7 +565,7 @@ fn push_search_add_update() {
     assert!(stub.with(|s| s.seen.is_empty()));
     // No registry server: said.
     r.ptyrc(&["dev", "push", dir])
-        .fails(2, "no registry server", "--api");
+        .fails(2, "no registry server", "ptyrc store registry add");
 
     // A TODO of the template: refused before anything is sent.
     let todo = r.dir.join("todo");
@@ -909,26 +909,14 @@ fn hosted_registry_not_fetched() {
     let app = r.dir.join("sand");
     script_app(&app, "sand", "0.1.0");
     let id = format!("{}/sand", stub.host());
-    // Before the stub: a registry server of another host, and a git
-    // registry, neither fetched.
+    // Before the stub: a registry server of another host, not fetched.
     let closed = closed_port();
     r.ptyrc(&["store", "registry", "add", "dead", &closed, "--api"])
         .ok();
-    let store = r.dirs().store();
-    let mut toml = std::fs::read_to_string(&store).unwrap();
-    toml.push_str("[[registry]]\nname = \"gone\"\nurl = \"/nonexistent/registry.git\"\n");
-    std::fs::write(&store, &toml).unwrap();
     r.add_registry(&stub);
     r.ptyrc(&["dev", "push", app.to_str().unwrap(), "--registry", "test"])
         .ok();
-    // The git registry may list it: in the way, whatever is asked.
-    r.ptyrc(&["store", "add", &id, "--yes", "--latest"]).fails(
-        5,
-        "registry gone: not fetched",
-        "ptyrc store sync",
-    );
-    // The other host's server cannot: passed over.
-    r.ptyrc(&["store", "registry", "rm", "gone"]).ok();
+    // The other host's server cannot list it: passed over.
     r.ptyrc(&["store", "add", &id, "--yes"]).ok();
 }
 
@@ -1102,10 +1090,26 @@ fn push_git() {
     git(&work, &["commit", "--quiet", "-m", "c"]);
     git(
         &work,
-        &["remote", "add", "origin", "git@example.org:a/sand.git"],
+        &["remote", "add", "origin", "git@Example.org:a/sand.git"],
     );
     let commit = git(&work, &["rev-parse", "HEAD"]);
     let dir = app.to_str().unwrap();
+
+    // Not the app's directory (the check speaks first); no remote.
+    r.ptyrc(&["dev", "push", "--git", work.to_str().unwrap()])
+        .fails(
+            1,
+            "no ptyrc-app.toml at the app root",
+            "the manifest at the root",
+        );
+    let lone = r.dir.join("lone");
+    std::fs::create_dir_all(&lone).unwrap();
+    git(&lone, &["init", "--quiet", "--initial-branch=main"]);
+    script_app(&lone, "lone", "0.1.0");
+    git(&lone, &["add", "--all"]);
+    git(&lone, &["commit", "--quiet", "-m", "c"]);
+    r.ptyrc(&["dev", "push", "--git", lone.to_str().unwrap()])
+        .fails(2, "no git remote", "git remote add");
 
     // HEAD not on the remote.
     r.ptyrc(&["dev", "push", "--git", dir])

@@ -1,8 +1,8 @@
 # ptyrc-store
 
 Store apps without the engine: the manifest, the origin, the fetch, the
-tree check, the build of a Rust app, the install, the registry, its
-index, page and review; a registry server (`registry/API.md`): its
+tree check, the build of a Rust app, the install; the client of a
+registry server (`registry/API.md`): its index, its
 archive, HTTP by `curl` or `python3`, push, tokens. Plan: `plan/store-model.md`. Not here: the
 runner, the CLI (`ptyrc store`, `ptyrc dev` in `ptyrc-cli`), the
 grants.
@@ -347,22 +347,20 @@ the child killed past it. URL, headers, token on stdin, never `argv`.
 
 - `Pointer::parse(name, src)`: `origin`, `manifest`, `yanked`,
   `[[version]] { commit, tier, by, date, yanked }`; `Pointer::origin()`.
-- `Registries::load(dirs)` from `store.toml` (`[[registry]] name, url |
-  path | api`): `url` https or the absolute path of a git repository,
-  fetched to `<cache>/ptyrc/registry/<name>/`; `path` a directory read
-  as it is; `api` a registry server (`parse_base`), its index written to
-  `<cache>/ptyrc/registry/<name>/`. No `store.toml`:
+- `Registries::load(dirs)` from `store.toml` (`[[registry]] name,
+  api`): a registry server (`parse_base`), its index written to
+  `<cache>/ptyrc/registry/<name>/`. `url`, `path` (the retired git
+  registry): refused, with a hint. No `store.toml`:
   `registry::default_api()`: `DEFAULT_API` (`ptyrc`,
   `https://store.ptyrc.top`), none when `PTYRC_NO_DEFAULT_REGISTRY` is
   set (tests); debug builds: `PTYRC_TEST_DEFAULT_REGISTRY` its URL in
-  place; by `Registries::defaults`. An empty `store.toml`: none. `add(dirs,
-  name, source, path)`, `add_api(dirs, name, base)`, `to_toml`, `save`.
+  place; by `Registries::defaults`. An empty `store.toml`: none.
+  `add_api(dirs, name, base)`, `to_toml`, `save`.
 - `lookup(origin)`: the first that lists it; a registry absent here is
   an error. `lookup_present(origin) -> Present { found, absent }`: absent
   ones passed over, those before `found` named.
-- `Registry { name, dir, url, api }`; `pointers()`: every pointer
-  under `apps/`; `remote()` (`Remote::Registry` for `api`);
-  `max_age()`: `MAX_AGE_API` for `api`, else `MAX_AGE`; `api_host()`.
+- `Registry { name, dir, api }`; `pointers()`: every pointer of the
+  copy, under `apps/`; `max_age()`: `MAX_AGE_API`; `api_host()`.
 - `choose(Option<&Pointer>, &Want { reference, latest, force }) -> Pick
   { reference, tier }`; after fetching a name or `HEAD`,
   `registry::tier_of(pointer, commit, force)`. A hosted pointer has no
@@ -374,19 +372,14 @@ the child killed past it. URL, headers, token on stdin, never `argv`.
 
 ## Sync
 
-`sync::sync(registry, now, max_age) -> Synced`: a `url` registry whose
-copy is older than `max_age` (`None`: any) is fetched with `Repo` (head,
-depth 1, the same hardening, `MAX_REGISTRY_FETCH`); its `apps/**.toml`
-(1 MiB each, 100 000, 64 MiB in all, no hidden component) and
-`index.json` (32 MiB) read with `git cat-file` and written to a new
-copy, swapped in; the bare repository removed. `Local | Fresh |
+`sync::sync(registry, now, max_age) -> Synced`: a registry whose copy
+is older than `max_age` (`None`: any) is fetched: `GET /v1/index.json`
+(`MAX_INDEX`), `format` 1 only, unknown fields ignored; per app a
+pointer at its `registry_path()` (1 MiB each, `MAX_FILES`), and an
+`index.json` of `Index`, written to a new copy, swapped in. `Fresh |
 Fetched { commit } | Stale { error, since } | Missing { error }`: a
-failure keeps the old copy. `sync::stamp`: when, and which commit.
-`now` is an argument; `MAX_AGE` a day. The caller holds the store lock.
-
-An `api` registry: `GET /v1/index.json` (`MAX_INDEX`), `format` 1 only,
-unknown fields ignored, written in the same layout: per app a pointer at
-its `registry_path()`, and an `index.json` of `Index`. `tar`: origin
+failure keeps the old copy. `sync::stamp`: when, and which index. `now`
+is an argument. The caller holds the store lock. `tar`: origin
 `<base>/NAME`, the registry's own host (a `url` that says otherwise:
 left out), `rev` 64 hex. `git`: `url` and `manifest_path`, whose origin
 id must be `name`, `rev` 40 hex. `rev` -> `commit`, `tier`, `by`,
@@ -395,39 +388,24 @@ that does not parse or agree: left out. Text cleaned of control
 characters and bounded. `Fetched { commit }`: the sha256 of the index.
 `MAX_AGE_API` 60 s.
 
-## Index and page
+## Index
 
-- `index::build(dirs, registry, remote) -> Index`: each pointer, each
-  listed commit fetched and checked (`fetch_checked`); the fields of the
-  version `choose` picks: `id`, `summary`, `version`, `license`,
-  `surface`, `tape`, `commit`, `tier`, `permissions { name, why, colour,
-  words }`; each version's `version` or `error`. From a registry server,
-  also `kind`, `description`, and per version `entry`, `wasm`, `size`
-  (absent otherwise, not written). `Index::{to_json, parse, load, get}`;
-  `FORMAT` 1. Read for display only, never for trust.
-- `page::render(index, title)`: one HTML file, inline style, no script,
-  no external resource, a CSP of `default-src 'none'`. Every text
-  escaped (`page::escape`).
+- `Index { format, apps }`: per app the fields of the version `choose`
+  picks: `id`, `summary`, `version`, `license`, `surface`, `commit`,
+  `tier`, `permissions { name, why, colour, words }`, `kind`,
+  `description`; per version `version`, `entry`, `wasm`, `size`.
+  Written by `sync`. `Index::{to_json, parse, load, get}`; `FORMAT` 1.
+  Read for display only, never for trust.
 - `manifest::COLOURS`, `colour(name) -> Colour::{Plain, Amber, Red}`:
   the pop-up's table (`ptyrc-server`, `popup::told`), duplicated and
   pinned by `ptyrc-cli/tests/store.rs`. The server is to take it from
   here.
 
-## Review
-
-`review::review(base, head, author, maintainers, check) -> Review {
-problems, checked }`, two trees of a registry: only pointer files
-change, each where its origin says; a new commit fetched and checked by
-`check`; a tier above `untested` set by one `Maintainers::may` (`NAME
-[tested|approved]` per line), with `by` the author; any other change to
-a listed version, a yank, a removal, another file: an `approved`
-maintainer's. `Repo::commit(rev)` resolves BASE and HEAD.
-
 ## A `store add`, in order
 
 1. `StoreLock::take`.
 2. `Origin::parse_spec`; `Registries::load(&dirs)?`; `sync` each, a
-   day old; `lookup_present(&origin)`: an absent registry before the
+   minute old; `lookup_present(&origin)`: an absent registry before the
    one found wants `@REF` or `--latest`.
 3. `choose`.
 4. `Repo::open`, `fetch`, `tree` (hosted: `hosted::pick`,

@@ -105,29 +105,18 @@ fn server<'a>(
     let found = match name {
         Some(n) => {
             let r = registries.list.iter().find(|r| r.name == n);
-            let r = r.ok_or_else(|| Fail {
+            r.ok_or_else(|| Fail {
                 status: 4,
                 message: format!("registry {n}: not in {}", store.display()),
                 hint: Some("ptyrc store registry ls".into()),
-            })?;
-            if r.api.is_none() {
-                return Err(Fail::usage(
-                    format!("registry {n}: not a registry server"),
-                    "one added with --api: ptyrc store registry add NAME URL --api",
-                ));
-            }
-            r
+            })?
         }
-        None => registries
-            .list
-            .iter()
-            .find(|r| r.api.is_some())
-            .ok_or_else(|| {
-                Fail::usage(
-                    format!("no registry server in {}", store.display()),
-                    "ptyrc store registry add NAME https://host --api",
-                )
-            })?,
+        None => registries.list.first().ok_or_else(|| {
+            Fail::usage(
+                format!("no registry server in {}", store.display()),
+                "ptyrc store registry add NAME https://host",
+            )
+        })?,
     };
     Ok(found)
 }
@@ -195,7 +184,7 @@ pub fn push(json: bool, args: PushArgs) -> Result<ExitCode, Fail> {
     let registries = Registries::load(&dirs)?;
     let target = match (args.dry_run, &args.registry) {
         // A dry run names a registry only when asked to.
-        (true, None) => registries.list.iter().find(|r| r.api.is_some()),
+        (true, None) => registries.list.first(),
         _ => Some(server(&dirs, &registries, args.registry.as_deref())?),
     };
     let copy = match (args.dry_run, target) {
@@ -236,7 +225,7 @@ fn fetched(dirs: &Dirs, r: &Registry) -> Result<(), String> {
     })
     .map_err(|e| e.message)?;
     match sync::sync(r, SystemTime::now(), Some(r.max_age())) {
-        Synced::Local | Synced::Fresh | Synced::Fetched { .. } => Ok(()),
+        Synced::Fresh | Synced::Fetched { .. } => Ok(()),
         Synced::Stale { error, .. } | Synced::Missing { error } => Err(error.message),
     }
 }
@@ -435,7 +424,7 @@ fn one(
         });
     }
     let r = target.expect("a registry when not a dry run");
-    let (base, host) = (r.api.as_deref().expect("api"), host.expect("api host"));
+    let (base, host) = (r.api.as_str(), host.expect("api host"));
     let token = match &args.token {
         Some(t) => Some(t.clone()),
         None => tokens::get(dirs, &host, &app.id)?,
@@ -642,7 +631,7 @@ fn push_git(
         });
     }
     let r = target.expect("a registry when not a dry run");
-    let (base, host) = (r.api.as_deref().expect("api"), host.expect("api host"));
+    let (base, host) = (r.api.as_str(), host.expect("api host"));
     let token = match &args.token {
         Some(t) => Some(t.clone()),
         None => tokens::get(dirs, &host, &id)?,

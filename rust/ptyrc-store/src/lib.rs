@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Store apps: manifest, origin, fetch, tree check, install, registry,
-//! its index, page and review.
+//! Store apps: manifest, origin, fetch, tree check, install, the client
+//! of a registry server and its cached index.
 //! See `plan/store-model.md`. No engine; the build of a Rust app by
 //! `rustc` alone; the network only through `git` and, for a registry
 //! server, `curl` (`http`).
@@ -15,10 +15,8 @@ pub mod install;
 pub mod manifest;
 pub mod options;
 pub mod origin;
-pub mod page;
 pub mod push;
 pub mod registry;
-pub mod review;
 pub mod shipped;
 pub mod sync;
 pub mod tar;

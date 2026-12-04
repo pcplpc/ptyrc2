@@ -7,7 +7,6 @@ pub mod cases;
 mod new;
 mod probe;
 mod push;
-mod registry;
 mod vet;
 
 use crate::store::io_text;
@@ -114,14 +113,6 @@ pub enum Dev {
         )]
         args: Vec<String>,
     },
-    /// Print the registry's pointer file for the app at DIR
-    Entry {
-        /// The app's directory, in a git repository [default: .]
-        dir: Option<PathBuf>,
-        /// The origin's remote [default: origin, else the only one]
-        #[arg(long, value_name = "NAME")]
-        remote: Option<String>,
-    },
     /// Publish apps to a registry server: no git, no account
     #[command(after_help = PUSH_NOTES)]
     Push(push::PushArgs),
@@ -167,8 +158,6 @@ pub enum Dev {
         #[arg(long, value_name = "N")]
         top: Option<u64>,
     },
-    #[command(flatten)]
-    Registry(registry::RegistryDev),
 }
 
 /// After the options of `dev test --help`.
@@ -188,7 +177,6 @@ pub fn dev(common: &Common, verb: Dev) -> Result<ExitCode, Fail> {
     match verb {
         Dev::New { name, rust } => new::new(&name, rust),
         Dev::Check { dir } => check(&here(dir)),
-        Dev::Registry(v) => registry::registry_dev(common.json, v),
         Dev::Test {
             dir,
             size,
@@ -362,7 +350,6 @@ pub fn dev(common: &Common, verb: Dev) -> Result<ExitCode, Fail> {
         Dev::Push(args) => push::push(common.json, args),
         Dev::Build { dir, out, force } => push::build_out(&here(dir), &out, force),
         Dev::Vet { dir, out, force } => vet::vet(&here(dir), out.as_deref(), force),
-        Dev::Entry { dir, remote } => entry(&dir.unwrap_or_else(|| ".".into()), remote),
         Dev::Probe {
             what,
             dir,
@@ -600,10 +587,8 @@ pub fn https_url(url: &str) -> Option<String> {
 pub(crate) struct GitApp {
     /// The remote that names the origin.
     remote: String,
-    /// The pointer file of HEAD, `untested`, and its path in a registry.
+    /// The pointer file of HEAD, `untested`.
     pointer: Pointer,
-    body: String,
-    rel: String,
     commit: String,
     /// The manifest's path in the repository.
     manifest: String,
@@ -670,12 +655,9 @@ fn git_app(dir: &Path, remote: Option<String>) -> Result<GitApp, Fail> {
         "origin = \"{origin}\"\nmanifest = \"{manifest}\"\n\n[[version]]\ncommit = \"{commit}\"\ntier = \"untested\"\n"
     );
     let pointer = Pointer::parse("entry", &body)?;
-    let rel = pointer.origin()?.registry_path().expect("an https origin");
     Ok(GitApp {
         remote: name,
         pointer,
-        body,
-        rel,
         commit,
         manifest,
     })
@@ -688,16 +670,4 @@ fn dirty(dir: &Path) -> Result<bool, Fail> {
         &["status", "--porcelain", "--untracked-files=no", "--", "."],
     )?;
     Ok(!out.is_empty())
-}
-
-fn entry(dir: &Path, remote: Option<String>) -> Result<ExitCode, Fail> {
-    let GitApp { body, rel, .. } = git_app(dir, remote)?;
-    if dirty(dir)? {
-        eprintln!(
-            "ptyrc: uncommitted changes in {}: the entry names HEAD",
-            dir.display()
-        );
-    }
-    print!("# {rel}\n{body}");
-    Ok(ExitCode::SUCCESS)
 }

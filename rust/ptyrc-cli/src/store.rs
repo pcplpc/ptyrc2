@@ -63,16 +63,13 @@ pub struct Ls {
 pub enum RegistryVerb {
     /// List the registries, in order: name, source, when fetched
     Ls,
-    /// Add a registry, last
+    /// Add a registry server, last
     Add {
         name: String,
-        #[arg(value_name = "URL|DIR")]
-        source: String,
-        /// Read DIR as it is, not fetched
-        #[arg(long, conflicts_with = "api")]
-        path: bool,
-        /// URL is a registry server, `https://host`
-        #[arg(long)]
+        /// The registry server, `https://host`
+        url: String,
+        /// Accepted, and the only kind: a registry server
+        #[arg(long, hide = true)]
         api: bool,
     },
     /// Remove a registry and its copy
@@ -577,7 +574,7 @@ fn add(dirs: &Dirs, args: Add) -> Result<ExitCode, Fail> {
                 Some(o) => o,
                 None => {
                     // Pushed since the copy: fetched again, once.
-                    refresh_api(&registries);
+                    refresh(&registries, true);
                     resolve_bare(&registries, name)?
                 }
             };
@@ -592,7 +589,7 @@ fn add(dirs: &Dirs, args: Add) -> Result<ExitCode, Fail> {
     };
     let mut found = lookup(&registries, &origin, &want)?;
     if found.is_none() && origin.is_hosted() {
-        refresh_api(&registries);
+        refresh(&registries, true);
         found = lookup(&registries, &origin, &want)?;
     }
     let held = Lock::load(dirs)?.get(&origin.id()).cloned();
@@ -764,7 +761,7 @@ fn refresh(registries: &Registries, all: bool) -> usize {
     for r in &registries.list {
         let max_age: Option<Duration> = (!all).then(|| r.max_age());
         match sync::sync(r, SystemTime::now(), max_age) {
-            Synced::Local | Synced::Fresh | Synced::Fetched { .. } => {}
+            Synced::Fresh | Synced::Fetched { .. } => {}
             Synced::Stale { error, since } => {
                 failed += 1;
                 let when = since.map_or("an unknown date".to_string(), date_of);
@@ -786,23 +783,8 @@ static DEFAULT_WARNED: AtomicBool = AtomicBool::new(false);
 
 /// The default registry, as vendored: [`registry::default_api`].
 fn is_default(r: &Registry) -> bool {
-    registry::default_api().is_some_and(|(name, base)| {
-        r.name == name && r.api.as_deref().map(|a| a.trim_end_matches('/')) == Some(base)
-    })
-}
-
-/// Fetches every registry server now, whatever the age of its copy; a
-/// failure is a warning.
-fn refresh_api(registries: &Registries) {
-    let api = Registries {
-        list: registries
-            .list
-            .iter()
-            .filter(|r| r.api.is_some())
-            .cloned()
-            .collect(),
-    };
-    refresh(&api, true);
+    registry::default_api()
+        .is_some_and(|(name, base)| r.name == name && r.api.trim_end_matches('/') == base)
 }
 
 /// The pointer of the first registry that lists `origin`. A registry
@@ -822,7 +804,7 @@ fn lookup<'a>(
         .iter()
         .copied()
         .filter(|r| match origin.is_hosted() {
-            true => r.api.is_none() || r.api_host().as_deref() == Some(origin.host()),
+            true => r.api_host().as_deref() == Some(origin.host()),
             false => !is_default(r),
         });
     let absent = absent.next();
@@ -1332,7 +1314,6 @@ fn sync_verb(dirs: &Dirs) -> Result<ExitCode, Fail> {
     let mut failed = false;
     for r in &registries.list {
         match sync::sync(r, SystemTime::now(), None) {
-            Synced::Local => println!("{}: a directory, read as it is", r.name),
             Synced::Fresh => {}
             Synced::Fetched { commit } => println!("{}: fetched {}", r.name, short(&commit)),
             Synced::Stale { error, since } => {
@@ -1346,10 +1327,10 @@ fn sync_verb(dirs: &Dirs) -> Result<ExitCode, Fail> {
                 eprintln!("ptyrc: {}", error.message);
                 eprintln!(
                     "  {}",
-                    error.hint.as_deref().unwrap_or(match r.api {
-                        Some(_) => "is the URL that of a registry server?",
-                        None => "is the URL that of a git repository?",
-                    })
+                    error
+                        .hint
+                        .as_deref()
+                        .unwrap_or("is the URL that of a registry server?")
                 );
             }
         }
@@ -1371,75 +1352,24 @@ fn registry_verb(dirs: &Dirs, verb: RegistryVerb) -> Result<ExitCode, Fail> {
                 );
             }
             for r in &registries.list {
-                let (kind, src) = match (&r.url, &r.api) {
-                    (_, Some(a)) => ("api", a.clone()),
-                    (Some(u), None) => ("url", u.clone()),
-                    (None, None) => ("path", r.dir.display().to_string()),
-                };
-                let fetched = r.url.is_some() || r.api.is_some();
-                let state = match (fetched, sync::stamp(r)) {
-                    (false, _) => String::new(),
-                    (true, Some((at, c))) if r.dir.is_dir() => {
+                let state = match sync::stamp(r) {
+                    Some((at, c)) if r.dir.is_dir() => {
                         format!("  fetched {} at {}", date_of(at), short(&c))
                     }
-                    (true, _) => "  not fetched".into(),
+                    _ => "  not fetched".into(),
                 };
-                println!("{}  {kind} {src}{state}", r.name);
+                println!("{}  api {}{state}", r.name, r.api);
             }
             Ok(ExitCode::SUCCESS)
         }
-        RegistryVerb::Add {
-            name,
-            source,
-            path: _,
-            api: true,
-        } => {
+        RegistryVerb::Add { name, url, api: _ } => {
             let _lock = lock(dirs)?;
             let mut registries = Registries::load(dirs)?;
-            registries.add_api(dirs, &name, &source)?;
+            registries.add_api(dirs, &name, &url)?;
             registries.save(dirs)?;
-            println!("added registry {name}: api {source}");
+            println!("added registry {name}: api {url}");
             let r = registries.list.last().expect("just added");
             fetch_new(r);
-            Ok(ExitCode::SUCCESS)
-        }
-        RegistryVerb::Add {
-            name,
-            source,
-            path,
-            api: false,
-        } => {
-            let _lock = lock(dirs)?;
-            let mut registries = Registries::load(dirs)?;
-            let local = !source.starts_with("https://");
-            let src = match local {
-                true => std::fs::canonicalize(&source)
-                    .map_err(|e| {
-                        Fail::usage(
-                            format!("{source}: {}", io_text(&e)),
-                            "an https URL, or a directory here",
-                        )
-                    })?
-                    .display()
-                    .to_string(),
-                false => source.clone(),
-            };
-            if local && !path && !is_git(Path::new(&src)) {
-                return Err(Fail::usage(
-                    format!("{src}: not a git repository"),
-                    "--path to read a directory as it is",
-                ));
-            }
-            if path && !local {
-                return Err(Fail::usage("--path: a directory, not a URL", "drop --path"));
-            }
-            let key = if path { "path" } else { "url" };
-            registries.add(dirs, &name, &src, path)?;
-            registries.save(dirs)?;
-            println!("added registry {name}: {key} {src}");
-            if !path {
-                fetch_new(registries.list.last().expect("just added"));
-            }
             Ok(ExitCode::SUCCESS)
         }
         RegistryVerb::Rm { name } => {
@@ -1454,7 +1384,7 @@ fn registry_verb(dirs: &Dirs, verb: RegistryVerb) -> Result<ExitCode, Fail> {
             };
             let r = registries.list.remove(i);
             registries.save(dirs)?;
-            if (r.url.is_some() || r.api.is_some()) && r.dir.starts_with(dirs.registry()) {
+            if r.dir.starts_with(dirs.registry()) {
                 let _ = std::fs::remove_dir_all(&r.dir);
             }
             println!("removed registry {name}");
@@ -1476,9 +1406,4 @@ fn fetch_new(r: &Registry) {
         }
         _ => {}
     }
-}
-
-/// A git repository: a work tree (`.git`) or bare (`HEAD`, `objects`).
-fn is_git(p: &Path) -> bool {
-    p.join(".git").exists() || (p.join("HEAD").is_file() && p.join("objects").is_dir())
 }

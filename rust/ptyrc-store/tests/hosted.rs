@@ -263,12 +263,8 @@ fn sync_api_registry() {
 fn sync_api_registry_by(by: Transport) {
     let stub = Stub::new();
     let (root, dirs, regs) = setup(&format!("hosted-sync-{by:?}"), &stub);
-    assert_eq!(regs.list[0].api.as_deref(), Some(stub.base.as_str()));
+    assert_eq!(regs.list[0].api, stub.base);
     assert_eq!(regs.list[0].max_age(), MAX_AGE_API);
-    assert_eq!(
-        regs.list[0].remote(),
-        Some(Remote::Registry(stub.base.clone()))
-    );
     let (_, rev) = archive(&root);
     let body = index(&rev);
     let b = body.clone();
@@ -734,8 +730,6 @@ fn hosted_origins() {
     let dirs = Dirs::under(&tmp("hosted-store"));
     let mut regs = Registries::default();
     regs.add_api(&dirs, "main", "https://registry.example.org")
-        .unwrap();
-    regs.add(&dirs, "git", "https://example.org/reg", false)
         .unwrap();
     for bad in [
         "http://registry.example.org",

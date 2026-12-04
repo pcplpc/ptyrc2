@@ -157,8 +157,9 @@ fn bad_pointers() {
 fn registries_in_order() {
     let root = tmp("registry");
     let dirs = Dirs::under(&root.join("xdg"));
-    let team = root.join("team");
-    let main = root.join("main");
+    // The copies of two registry servers, as `sync` writes them.
+    let team = dirs.registry().join("team");
+    let main = dirs.registry().join("main");
     let write = |dir: &std::path::Path, rel: &str, text: &str| {
         let p = dir.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -191,12 +192,9 @@ fn registries_in_order() {
         "apps/example.org/a/liar.toml",
         "origin = \"https://example.org/a/cat\"\n",
     );
-    let store = format!(
-        "[[registry]]\nname = \"team\"\npath = \"{}\"\n\n[[registry]]\nname = \"main\"\npath = \"{}\"\n",
-        team.display(),
-        main.display()
-    );
-    let regs = Registries::parse(&dirs, &store).unwrap();
+    let store = "[[registry]]\nname = \"team\"\napi = \"https://team.example\"\n\n\
+                 [[registry]]\nname = \"main\"\napi = \"https://main.example\"\n";
+    let regs = Registries::parse(&dirs, store).unwrap();
     let cat = Origin::parse("example.org/a/cat").unwrap();
     let (r, p) = regs.lookup(&cat).unwrap().unwrap();
     assert_eq!(r.name, "team");
@@ -221,29 +219,44 @@ fn registries_in_order() {
     assert_eq!(none, want);
     if std::env::var_os(ptyrc_store::registry::NO_DEFAULT).is_none() {
         assert_eq!(none.list[0].name, "ptyrc");
-        assert_eq!(none.list[0].api.as_deref(), Some("https://store.ptyrc.top"));
+        assert_eq!(none.list[0].api, "https://store.ptyrc.top");
     }
     std::fs::create_dir_all(dirs.store().parent().unwrap()).unwrap();
-    std::fs::write(dirs.store(), &store).unwrap();
+    std::fs::write(dirs.store(), store).unwrap();
     assert_eq!(Registries::load(&dirs).unwrap(), regs);
 
-    // A registry by URL not yet fetched: an error, not skipped.
-    let url = Registries::parse(
+    // A registry not yet fetched: an error, not skipped.
+    let far = Registries::parse(
         &dirs,
-        "[[registry]]\nname = \"far\"\nurl = \"https://example.org/reg\"\n",
+        "[[registry]]\nname = \"far\"\napi = \"https://far.example\"\n",
     )
     .unwrap();
-    assert_eq!(url.list[0].dir, dirs.registry().join("far"));
-    assert!(url.lookup(&cat).is_err());
+    assert_eq!(far.list[0].dir, dirs.registry().join("far"));
+    assert!(far.lookup(&cat).is_err());
 
     for bad in [
         "[[registry]]\nname = \"x\"\n",
-        "[[registry]]\nname = \"x\"\nurl = \"http://e.org/r\"\n",
-        "[[registry]]\nname = \"x\"\npath = \"relative\"\n",
-        "[[registry]]\nname = \"../x\"\npath = \"/r\"\n",
-        "[[registry]]\nname = \"x\"\npath = \"/r\"\n[[registry]]\nname = \"x\"\npath = \"/s\"\n",
+        "[[registry]]\nname = \"x\"\napi = \"http://e.org\"\n",
+        "[[registry]]\nname = \"x\"\napi = \"relative\"\n",
+        "[[registry]]\nname = \"../x\"\napi = \"https://e.org\"\n",
+        "[[registry]]\nname = \"x\"\napi = \"https://e.org\"\n[[registry]]\nname = \"x\"\napi = \"https://f.org\"\n",
     ] {
         assert!(Registries::parse(&dirs, bad).is_err(), "{bad}");
+    }
+    // The keys of the git registry, retired: refused by name.
+    for (key, line) in [
+        ("url", "url = \"https://example.org/reg\""),
+        ("path", "path = \"/r\""),
+    ] {
+        let e =
+            Registries::parse(&dirs, &format!("[[registry]]\nname = \"x\"\n{line}\n")).unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Registry);
+        assert!(
+            e.message
+                .contains(&format!("{key}: the git registry is retired")),
+            "{e}"
+        );
+        assert!(e.hint.as_deref().unwrap_or("").contains("api ="), "{e:?}");
     }
 }
 
@@ -251,12 +264,12 @@ fn registries_in_order() {
 fn registry_pointers() {
     let root = tmp("pointers");
     let dirs = Dirs::under(&root.join("xdg"));
-    let reg = root.join("reg");
     let regs = Registries::parse(
         &dirs,
-        &format!("[[registry]]\nname = \"r\"\npath = \"{}\"\n", reg.display()),
+        "[[registry]]\nname = \"r\"\napi = \"https://r.example\"\n",
     )
     .unwrap();
+    let reg = regs.list[0].dir.clone();
     assert!(regs.list[0].pointers().unwrap().is_empty(), "no apps/");
     let put = |rel: &str, origin: &str, manifest: &str| {
         let p = reg.join(rel);

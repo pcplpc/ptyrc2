@@ -7,7 +7,7 @@
 
 mod common;
 
-use ptyrc_store::{Dirs, Origin, Pointer, Tier};
+use ptyrc_store::{Dirs, Origin};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -163,23 +163,23 @@ impl Root {
         self.bare(&format!("hosts/{origin}"), files).1
     }
 
-    /// A local registry at `reg/`, named in `store.toml`.
+    /// A canned index: the copy of registry server `test`, as `sync`
+    /// writes it, stamped in the future so that no sync fetches it; the
+    /// server named in `store.toml` is a closed loopback port.
     fn registry(&self, pointers: &[(&str, &str)]) {
-        let reg = self.dir.join("reg");
+        let reg = self.dirs().registry().join("test");
         for (rel, text) in pointers {
             let p = reg.join(rel);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, text).unwrap();
         }
         std::fs::create_dir_all(&reg).unwrap();
+        std::fs::write(reg.join(".fetched"), "9999999999 canned\n").unwrap();
         let store = self.dirs().store();
         std::fs::create_dir_all(store.parent().unwrap()).unwrap();
         std::fs::write(
             store,
-            format!(
-                "[[registry]]\nname = \"test\"\npath = \"{}\"\n",
-                reg.display()
-            ),
+            "[[registry]]\nname = \"test\"\napi = \"http://127.0.0.1:1\"\n",
         )
         .unwrap();
     }
@@ -557,59 +557,6 @@ fn dev_check() {
 }
 
 #[test]
-fn dev_entry() {
-    let r = Root::new("entry");
-    let app = app_files("0.1.0");
-    let mut nested: Vec<(String, String)> = Vec::new();
-    for (p, t) in &app {
-        nested.push((format!("apps/sand/{p}"), t.clone()));
-    }
-    let nested: Vec<(&str, &str)> = nested
-        .iter()
-        .map(|(p, t)| (p.as_str(), t.as_str()))
-        .collect();
-    let w = r.work("repo", &nested);
-    git(
-        &w,
-        &[
-            "remote",
-            "add",
-            "origin",
-            "git@Example.org:someone/garden.git",
-        ],
-    );
-    let head = git(&w, &["rev-parse", "HEAD"]);
-    let dir = w.join("apps/sand");
-    let out = r.ptyrc(&["dev", "entry", dir.to_str().unwrap()]);
-    out.ok();
-    let (first, body) = out.stdout.split_once('\n').unwrap();
-    assert_eq!(first, "# apps/example.org/someone/garden/apps/sand.toml");
-    let p = Pointer::parse("entry", body).unwrap();
-    assert_eq!(p.origin, "https://example.org/someone/garden");
-    assert_eq!(p.manifest, "apps/sand/ptyrc-app.toml");
-    assert_eq!(p.versions.len(), 1);
-    assert_eq!(p.versions[0].commit, head);
-    assert_eq!(p.versions[0].tier, Tier::Untested);
-    assert_eq!(
-        p.origin().unwrap(),
-        Origin::parse("example.org/someone/garden#apps/sand").unwrap()
-    );
-    assert!(out.stderr.is_empty(), "{}", out.stderr);
-
-    // Uncommitted changes: said.
-    std::fs::write(dir.join("app.js"), "// changed\n").unwrap();
-    let out = r.ptyrc(&["dev", "entry", dir.to_str().unwrap()]);
-    assert!(out.ok().stderr.contains("uncommitted"), "{}", out.stderr);
-
-    // No remote; not the app's directory.
-    let lone = r.work("lone", &files(&app));
-    r.ptyrc(&["dev", "entry", lone.to_str().unwrap()])
-        .fails(2, "no git remote", "git remote add");
-    r.ptyrc(&["dev", "entry", w.to_str().unwrap()])
-        .fails(4, "no ptyrc-app.toml", "dev check");
-}
-
-#[test]
 fn untested_asks_on_a_terminal() {
     let r = Root::new("ask");
     let (remote, c1) = r.bare("remote.git", &files(&app_files("0.1.0")));
@@ -652,46 +599,26 @@ fn pointer_of(site: &str, versions: &[(&str, &str, &str)]) -> String {
 }
 
 #[test]
-fn registry_fetched_and_yanked_after_install() {
-    let r = Root::new("fetched");
+fn yanked_after_install() {
+    let r = Root::new("yank-installed");
     let site = "example.org/someone/sand";
     let rel = "apps/example.org/someone/sand.toml";
     let c1 = r.hosted(site, &files(&app_files("0.1.0")));
-    let (src, _) = r.bare(
-        "regsrc.git",
-        &[(rel, &pointer_of(site, &[(&c1, "approved", "")]))],
-    );
-    let src = src.to_str().unwrap();
-
-    let add = r.ptyrc(&["store", "registry", "add", "main", src]);
-    assert!(add.ok().stdout.contains("main: fetched"), "{}", add.stdout);
-    let ls = r.ptyrc(&["store", "registry", "ls"]);
-    assert!(ls.ok().stdout.contains("fetched"), "{}", ls.stdout);
-    let toml = std::fs::read_to_string(r.dirs().store()).unwrap();
-    assert!(toml.contains(&format!("url = \"{src}\"")), "{toml}");
+    r.registry(&[(rel, &pointer_of(site, &[(&c1, "approved", "")]))]);
     assert!(
         r.ptyrc(&["store", "add", site])
             .ok()
             .stdout
             .contains("approved")
     );
-
-    // Yanked upstream; the copy is a second old: not fetched yet.
-    r.bare(
-        "regsrc.git",
-        &[(
-            rel,
-            &pointer_of(site, &[(&c1, "approved", "yanked = true\n")]),
-        )],
-    );
     let ls = r.ptyrc(&["store", "ls"]);
     assert!(ls.ok().stdout.contains("approved"), "{}", ls.stdout);
-    let sync = r.ptyrc(&["store", "sync"]);
-    assert!(
-        sync.ok().stdout.contains("main: fetched"),
-        "{}",
-        sync.stdout
-    );
+
+    // Yanked in the copy.
+    r.registry(&[(
+        rel,
+        &pointer_of(site, &[(&c1, "approved", "yanked = true\n")]),
+    )]);
     let ls = r.ptyrc(&["store", "ls"]);
     let row = ls.ok().stdout.lines().nth(1).unwrap().to_string();
     assert!(row.ends_with("yanked"), "{row}");
@@ -720,17 +647,13 @@ fn registry_fetched_and_yanked_after_install() {
 
     // Another version approved: update takes it.
     let c2 = r.hosted(site, &files(&app_files("0.2.0")));
-    r.bare(
-        "regsrc.git",
-        &[(
-            rel,
-            &pointer_of(
-                site,
-                &[(&c1, "approved", "yanked = true\n"), (&c2, "approved", "")],
-            ),
-        )],
-    );
-    r.ptyrc(&["store", "sync"]).ok();
+    r.registry(&[(
+        rel,
+        &pointer_of(
+            site,
+            &[(&c1, "approved", "yanked = true\n"), (&c2, "approved", "")],
+        ),
+    )]);
     let up = r.ptyrc(&["store", "update"]);
     assert!(up.ok().stdout.contains("updated"), "{}", up.stdout);
     assert!(r.lock().contains(&c2));
@@ -762,87 +685,46 @@ fn yanked_after_install_leaves_for_an_untested_head() {
 }
 
 #[test]
-fn registry_unreachable() {
-    let r = Root::new("unreachable");
-    let site = "example.org/someone/sand";
-    let rel = "apps/example.org/someone/sand.toml";
-    let c1 = r.hosted(site, &files(&app_files("0.1.0")));
-    let none = r.dir.join("none.git");
-    let none = none.to_str().unwrap();
-    std::fs::create_dir_all(r.dirs().store().parent().unwrap()).unwrap();
-    std::fs::write(
-        r.dirs().store(),
-        format!("[[registry]]\nname = \"far\"\nurl = \"{none}\"\n"),
-    )
-    .unwrap();
-    let out = r.ptyrc(&["store", "add", "--yes", site]);
-    out.fails(5, "registry far: not fetched", "--latest, or ORIGIN@REF");
+fn registry_verbs() {
+    let r = Root::new("regverbs");
+    // A closed port: added, its first fetch a warning.
+    let a = "http://127.0.0.1:1";
+    let add = r.ptyrc(&["store", "registry", "add", "a", a]);
     assert!(
-        out.stderr.contains("warning: registry far"),
-        "{}",
-        out.stderr
-    );
-    let latest = r.ptyrc(&["store", "add", "--yes", "--latest", site]);
-    assert!(latest.ok().stdout.contains("untested"), "{}", latest.stdout);
-    r.ptyrc(&["store", "rm", site]).ok();
-    r.ptyrc(&["store", "sync"])
-        .fails(5, "registry far", "git repository");
-
-    // Fetched once, then gone: the stale copy speaks, with a warning.
-    let (src, _) = r.bare(
-        "regsrc.git",
-        &[(rel, &pointer_of(site, &[(&c1, "approved", "")]))],
-    );
-    std::fs::write(
-        r.dirs().store(),
-        format!(
-            "[[registry]]\nname = \"far\"\nurl = \"{}\"\n",
-            src.display()
-        ),
-    )
-    .unwrap();
-    r.ptyrc(&["store", "sync"]).ok();
-    std::fs::remove_dir_all(&src).unwrap();
-    let out = r.ptyrc(&["store", "sync"]);
-    out.fails(5, "registry far", "the copy of");
-    // A day later, as the implicit sync sees it.
-    let stamp = r.dirs().registry().join("far/.fetched");
-    let text = std::fs::read_to_string(&stamp).unwrap();
-    let commit = text.split_whitespace().nth(1).unwrap().to_string();
-    std::fs::write(&stamp, format!("1 {commit}\n")).unwrap();
-    let add = r.ptyrc(&["store", "add", site]);
-    assert!(add.ok().stdout.contains("approved"), "{}", add.stdout);
-    assert!(
-        add.stderr.contains("the copy of 1970-01-01 is used"),
+        add.ok().stderr.contains("warning: registry a"),
         "{}",
         add.stderr
     );
-}
-
-#[test]
-fn registry_verbs() {
-    let r = Root::new("regverbs");
+    r.ptyrc(&["store", "registry", "add", "a", a])
+        .fails(2, "name \"a\"", "unique");
+    r.ptyrc(&["store", "registry", "add", "b", "http://example.org"])
+        .fails(2, "registry b: api", "api = ");
+    // The git registry, retired: a directory is no registry.
     let plain = r.dir.join("plain");
     std::fs::create_dir_all(plain.join("apps")).unwrap();
     let p = plain.to_str().unwrap();
-    r.ptyrc(&["store", "registry", "add", "a", p])
-        .fails(2, "not a git repository", "--path");
-    r.ptyrc(&["store", "registry", "add", "--path", "a", p])
-        .ok();
-    r.ptyrc(&["store", "registry", "add", "--path", "a", p])
-        .fails(2, "name \"a\"", "unique");
-    r.ptyrc(&["store", "registry", "add", "b", "http://example.org/r"])
-        .fails(2, "http:", "an https URL");
-    let (src, _) = r.bare("regsrc.git", &[("apps/.keep", "")]);
-    r.ptyrc(&["store", "registry", "add", "b", src.to_str().unwrap()])
-        .ok();
+    r.ptyrc(&["store", "registry", "add", "b", p])
+        .fails(2, "registry b: api", "api = ");
+    r.ptyrc(&["store", "registry", "add", "--path", "b", p])
+        .fails_status(2);
+    // --api: the only kind, accepted.
+    r.ptyrc(&[
+        "store",
+        "registry",
+        "add",
+        "b",
+        "http://127.0.0.1:2",
+        "--api",
+    ])
+    .ok();
     let ls = r.ptyrc(&["store", "registry", "ls"]);
     let lines: Vec<&str> = ls.ok().stdout.lines().collect();
     assert!(
-        lines[0].starts_with("a  path ") && lines[1].starts_with("b  url "),
+        lines[0].starts_with("a  api http://127.0.0.1:1  not fetched")
+            && lines[1].starts_with("b  api "),
         "{lines:?}"
     );
-    assert!(r.dirs().registry().join("b").is_dir());
+    std::fs::create_dir_all(r.dirs().registry().join("b/apps")).unwrap();
     r.ptyrc(&["store", "registry", "rm", "b"]).ok();
     assert!(!r.dirs().registry().join("b").exists());
     r.ptyrc(&["store", "registry", "rm", "b"])
@@ -852,6 +734,14 @@ fn registry_verbs() {
         toml.contains("name = \"a\"") && !toml.contains("name = \"b\""),
         "{toml}"
     );
+    // A store.toml of the git registry: refused, with the cure.
+    std::fs::write(
+        r.dirs().store(),
+        "[[registry]]\nname = \"old\"\nurl = \"https://example.org/reg\"\n",
+    )
+    .unwrap();
+    r.ptyrc(&["store", "registry", "ls"])
+        .fails(2, "url: the git registry is retired", "api = ");
 }
 
 #[test]
@@ -943,118 +833,4 @@ fn colours_are_the_popups() {
         seen >= names.filter(|p| !p.starts_with("limit-")).count(),
         "{seen}"
     );
-}
-
-/// The registry's scripts in a repository of their own: the example
-/// listed, a pull request checked, the index and the page built.
-#[test]
-fn registry_scripts() {
-    let r = Root::new("scripts");
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry");
-    let mut skel = Vec::new();
-    for rel in [
-        "README.md",
-        "MAINTAINERS",
-        "ci/check.sh",
-        "ci/merge.sh",
-        "apps/github.com/pcplpc/ptyrc2/sdk/js/examples/confetti.toml",
-    ] {
-        skel.push((rel, std::fs::read_to_string(here.join(rel)).unwrap()));
-    }
-    // The example pointer parses and speaks for its place.
-    let p = Pointer::parse("example", &skel[4].1).unwrap();
-    assert_eq!(p.origin().unwrap().registry_path().unwrap(), skel[4].0);
-    let mut skel: Vec<(&str, String)> = skel.into_iter().take(4).collect();
-    skel[1].1.push_str("mia\ntom tested\n");
-    let w = r.work("registry", &files(&skel));
-    git(
-        &w,
-        &["update-index", "--chmod=+x", "ci/check.sh", "ci/merge.sh"],
-    );
-    let site = "example.org/someone/sand";
-    let rel = "apps/example.org/someone/sand.toml";
-    let c1 = r.hosted(site, &files(&app_files("0.1.0")));
-    let base = git(&w, &["rev-parse", "HEAD"]);
-    let run = |script: &str, args: &[&str]| {
-        let out = Command::new("sh")
-            .arg(w.join("ci").join(script))
-            .args(args)
-            .envs(r.env())
-            .env("PTYRC", BIN)
-            .current_dir(&w)
-            .output()
-            .unwrap();
-        Out {
-            status: out.status.code().unwrap_or(-1),
-            stdout: String::from_utf8(out.stdout).unwrap(),
-            stderr: String::from_utf8(out.stderr).unwrap(),
-        }
-    };
-    // A pull request: the app, untested, by anyone.
-    let head = r.work(
-        "registry",
-        &[(rel, &pointer_of(site, &[(&c1, "untested", "")]))],
-    );
-    let head = git(&head, &["rev-parse", "HEAD"]);
-    let ok = run("check.sh", &[&base, &head, "eve"]);
-    assert!(
-        ok.ok().stdout.contains(&format!("checked {site} at {c1}")),
-        "{}",
-        ok.stdout
-    );
-    // Approved by eve: refused; by tom: too far; by mia: fine.
-    let approved = |by: &str| pointer_of(site, &[(&c1, "approved", &format!("by = \"{by}\"\n"))]);
-    let w2 = r.work("registry", &[(rel, &approved("eve"))]);
-    let h2 = git(&w2, &["rev-parse", "HEAD"]);
-    run("check.sh", &[&head, &h2, "eve"]).fails(1, "untested to approved", "by = \"eve\"");
-    run("check.sh", &[&head, &h2, "tom"]).fails(1, "untested to approved", "by = \"tom\"");
-    let w3 = r.work("registry", &[(rel, &approved("mia"))]);
-    let h3 = git(&w3, &["rev-parse", "HEAD"]);
-    run("check.sh", &[&head, &h3, "mia"]).ok();
-    // A commit that does not pass `dev check`.
-    let bad = r.hosted(site, &[("LICENSE", "all rights reserved\n")]);
-    let w4 = r.work(
-        "registry",
-        &[(
-            rel,
-            &pointer_of(
-                site,
-                &[(&c1, "approved", "by = \"mia\"\n"), (&bad, "untested", "")],
-            ),
-        )],
-    );
-    let h4 = git(&w4, &["rev-parse", "HEAD"]);
-    run("check.sh", &[&h3, &h4, "eve"]).fails(1, "GPL version 3", "LICENSE or COPYING");
-    let json = Command::new(BIN)
-        .args([
-            "--json",
-            "dev",
-            "registry-check",
-            "--author",
-            "eve",
-            "--repo",
-        ])
-        .arg(&w)
-        .args([&h3, &h4])
-        .envs(r.env())
-        .output()
-        .unwrap();
-    let json: Value = serde_json::from_slice(&json.stdout).unwrap();
-    assert_eq!(json["ok"], false);
-    run("check.sh", &[&base]).fails_status(2);
-
-    // On merge: the index and the page.
-    git(&w, &["reset", "--quiet", "--hard", &h3]);
-    run("merge.sh", &[]).ok();
-    let ix: Value =
-        serde_json::from_str(&std::fs::read_to_string(w.join("index.json")).unwrap()).unwrap();
-    assert_eq!(ix["apps"][0]["origin"], site);
-    assert_eq!(ix["apps"][0]["tier"], "approved");
-    assert_eq!(ix["apps"][0]["summary"], "Sand that piles on your text.");
-    assert_eq!(ix["apps"][0]["permissions"][0]["colour"], "plain");
-    let html = std::fs::read_to_string(w.join("site/index.html")).unwrap();
-    assert!(html.contains("Sand that piles on your text."));
-    assert!(html.contains("<span class=\"approved\">approved</span>"));
-    r.ptyrc(&["dev", "index", "/no/such"])
-        .fails(4, "no apps/", "registry");
 }

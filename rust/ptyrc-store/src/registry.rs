@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Registries: pointer files, `store.toml`, the choice of a version. See
-//! `plan/store-model.md`, "Registry". A registry is a git repository
-//! (`url`), a directory (`path`), or a registry server (`api`, see
-//! `registry/API.md`), whose index [`crate::sync`] writes as pointer files.
+//! `plan/store-model.md`, "Registry". A registry is a registry server
+//! (`api`, see `registry/API.md`), whose index [`crate::sync`] writes as
+//! pointer files.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -324,17 +324,15 @@ pub fn tier_of(pointer: Option<&Pointer>, commit: &str, force: bool) -> Result<T
     }
 }
 
-/// One registry: a directory holding `apps/`.
+/// One registry server; its copy, a directory holding `apps/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registry {
     pub name: String,
+    /// `<cache>/ptyrc/registry/<name>/`.
     pub dir: PathBuf,
-    /// Where it is fetched from by `git`; none for a local directory or a
-    /// registry server.
-    pub url: Option<String>,
-    /// The base URL of a registry server (`https://host`); its index is
-    /// written to `dir` as pointer files.
-    pub api: Option<String>,
+    /// The base URL, `https://host`; its index is written to `dir` as
+    /// pointer files.
+    pub api: String,
 }
 
 /// What [`Registries::lookup_present`] found.
@@ -348,31 +346,15 @@ pub struct Present<'a> {
 const MAX_POINTERS: usize = 100_000;
 
 impl Registry {
-    /// Where a registry by `url` is fetched from; none for a `path`.
-    pub fn remote(&self) -> Option<crate::origin::Remote> {
-        if let Some(a) = &self.api {
-            return Some(crate::origin::Remote::Registry(a.clone()));
-        }
-        let u = self.url.as_deref()?;
-        Some(match u.starts_with('/') {
-            true => crate::origin::Remote::Local(PathBuf::from(u)),
-            false => crate::origin::Remote::Https(u.to_string()),
-        })
-    }
-
     /// How old a copy may be before the implicit sync fetches it again:
-    /// [`crate::sync::MAX_AGE_API`] for a registry server, else
-    /// [`crate::sync::MAX_AGE`].
+    /// [`crate::sync::MAX_AGE_API`].
     pub fn max_age(&self) -> Duration {
-        match self.api {
-            Some(_) => crate::sync::MAX_AGE_API,
-            None => crate::sync::MAX_AGE,
-        }
+        crate::sync::MAX_AGE_API
     }
 
-    /// The host of a registry server.
+    /// The host of the registry server.
     pub fn api_host(&self) -> Option<String> {
-        crate::origin::parse_base(self.api.as_deref()?).ok()
+        crate::origin::parse_base(&self.api).ok()
     }
 
     /// Every pointer file under `apps/`, sorted by path; symlinks are not
@@ -442,11 +424,12 @@ struct StoreFile {
 struct RegistryEntry {
     name: String,
     #[serde(default)]
-    url: Option<String>,
-    #[serde(default)]
-    path: Option<PathBuf>,
-    #[serde(default)]
     api: Option<String>,
+    /// Retired keys, read to refuse them by name.
+    #[serde(default)]
+    url: Option<toml::Value>,
+    #[serde(default)]
+    path: Option<toml::Value>,
 }
 
 /// The registries of `store.toml`, in order.
@@ -478,13 +461,12 @@ impl Registries {
         Ok(r)
     }
 
-    /// Parses `store.toml`: `[[registry]]` with `name` and one of `url`
-    /// (https, or the absolute path of a git repository; fetched into
-    /// `<cache>/ptyrc/registry/<name>/`), `path` (a directory, read as
-    /// it is) or `api` (a registry server, `https://host`; its index
-    /// written into `<cache>/ptyrc/registry/<name>/`).
+    /// Parses `store.toml`: `[[registry]]` with `name` and `api`, a
+    /// registry server, `https://host`; its index written into
+    /// `<cache>/ptyrc/registry/<name>/`. `url` and `path`, the retired
+    /// git registry: refused.
     pub fn parse(dirs: &Dirs, src: &str) -> Result<Registries> {
-        let hint = "[[registry]] name = \"main\", url = \"https://...\", path = \"/dir\" or api = \"https://host\"";
+        let hint = "[[registry]] name = \"main\", api = \"https://host\"";
         let f: StoreFile = toml::from_str(src).map_err(|e| {
             let line = e
                 .span()
@@ -506,28 +488,30 @@ impl Registries {
                     "a unique name: letters, digits, `.`, `_`, `-`",
                 ));
             }
-            let (dir, url, api) = match (r.url, r.path, r.api) {
-                (Some(u), None, None)
-                    if (u.starts_with("https://") && !u.contains("::"))
-                        || (u.starts_with('/') && !u.contains(':')) =>
-                {
-                    (dirs.registry().join(&r.name), Some(u), None)
-                }
-                (None, Some(p), None) if p.is_absolute() => (p, None, None),
-                (None, None, Some(a)) if crate::origin::parse_base(&a).is_ok() => {
-                    (dirs.registry().join(&r.name), None, Some(a))
-                }
+            if let Some(key) = [("url", &r.url), ("path", &r.path)]
+                .iter()
+                .find_map(|(k, v)| v.is_some().then_some(*k))
+            {
+                return Err(reg_err(
+                    format!(
+                        "store.toml: registry {}: {key}: the git registry is retired",
+                        r.name
+                    ),
+                    "api = \"https://host\", a registry server; an app of a git URL needs none",
+                ));
+            }
+            let api = match r.api {
+                Some(a) if crate::origin::parse_base(&a).is_ok() => a,
                 _ => {
                     return Err(reg_err(
-                        format!("store.toml: registry {}: one of url, path, api", r.name),
+                        format!("store.toml: registry {}: api", r.name),
                         hint,
                     ));
                 }
             };
             list.push(Registry {
+                dir: dirs.registry().join(&r.name),
                 name: r.name,
-                dir,
-                url,
                 api,
             });
         }
@@ -539,34 +523,23 @@ impl Registries {
         let q = |s: &str| toml::Value::String(s.to_string()).to_string();
         let mut out = String::from(
             "# The registries, in order: the first that lists an origin speaks for it.\n\
-             # url: https, or a git repository here (fetched); path: a directory (read as it is);\n\
              # api: a registry server, https://host.\n",
         );
         for r in &self.list {
-            out.push_str(&format!("\n[[registry]]\nname = {}\n", q(&r.name)));
-            match (&r.url, &r.api) {
-                (Some(u), _) => out.push_str(&format!("url = {}\n", q(u))),
-                (None, Some(a)) => out.push_str(&format!("api = {}\n", q(a))),
-                (None, None) => out.push_str(&format!("path = {}\n", q(&r.dir.to_string_lossy()))),
-            }
+            out.push_str(&format!(
+                "\n[[registry]]\nname = {}\napi = {}\n",
+                q(&r.name),
+                q(&r.api)
+            ));
         }
         out
     }
 
-    /// Appends a registry: `url` (`path` false) or `path`, validated as
+    /// Appends a registry server: `base`, `https://host`, validated as
     /// `store.toml` would be.
-    pub fn add(&mut self, dirs: &Dirs, name: &str, source: &str, path: bool) -> Result<()> {
-        self.add_key(dirs, name, if path { "path" } else { "url" }, source)
-    }
-
-    /// Appends a registry server: `base`, `https://host`.
     pub fn add_api(&mut self, dirs: &Dirs, name: &str, base: &str) -> Result<()> {
-        self.add_key(dirs, name, "api", base)
-    }
-
-    fn add_key(&mut self, dirs: &Dirs, name: &str, key: &str, source: &str) -> Result<()> {
         let q = |s: &str| toml::Value::String(s.to_string()).to_string();
-        let one = format!("[[registry]]\nname = {}\n{key} = {}\n", q(name), q(source));
+        let one = format!("[[registry]]\nname = {}\napi = {}\n", q(name), q(base));
         let new = Registries::parse(dirs, &one)?;
         let mut all = self.clone();
         all.list.extend(new.list);

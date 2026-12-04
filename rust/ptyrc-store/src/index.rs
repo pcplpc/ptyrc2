@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `index.json`: what a registry lists, with what each listed commit's
-//! manifest says; built on merge, read by `store search` and `show` to
-//! go fast. Never trusted: an install reads the manifest itself.
+//! `index.json`: what a registry lists, with what each listed version's
+//! manifest says; written by [`crate::sync`] from the server's index,
+//! read by `store search` and `show` to go fast. Never trusted: an
+//! install reads the manifest itself.
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorKind, Result};
-use crate::git::Repo;
-use crate::install::Dirs;
-use crate::manifest::{Colour, colour};
-use crate::origin::{Origin, Reference, Remote};
-use crate::registry::{Pick, Pointer, Registry, Tier, Want, choose};
-use crate::tree::{Checked, check};
+use crate::manifest::Colour;
+use crate::registry::{Registry, Tier};
 
 /// The format written.
 pub const FORMAT: u32 = 1;
@@ -99,119 +96,6 @@ pub struct IndexVersion {
     /// A registry server's: the archive's size, bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
-}
-
-/// Fetches `commit` of `origin` into `<cache>/ptyrc/git/` and checks its
-/// tree, as the install does.
-pub fn fetch_checked(
-    dirs: &Dirs,
-    origin: &Origin,
-    remote: &Remote,
-    commit: &str,
-) -> Result<Checked> {
-    let repo = Repo::open(&dirs.git(origin))?;
-    let got = repo.fetch(remote, &Reference::Commit(commit.to_string()))?;
-    check(&repo.tree(&got, origin.sub())?)
-}
-
-/// Builds the index of `reg`: every pointer, every listed commit's
-/// manifest fetched with [`fetch_checked`]. `remote` says where an
-/// origin is fetched from. A commit that cannot be read is an `error` of
-/// its version, not a failure.
-pub fn build(dirs: &Dirs, reg: &Registry, remote: &dyn Fn(&Origin) -> Remote) -> Result<Index> {
-    let mut apps = Vec::new();
-    for p in reg.pointers()? {
-        apps.push(entry(dirs, &p, remote)?);
-    }
-    Ok(Index {
-        format: FORMAT,
-        apps,
-    })
-}
-
-fn entry(dirs: &Dirs, p: &Pointer, remote: &dyn Fn(&Origin) -> Remote) -> Result<IndexApp> {
-    let origin = p.origin()?;
-    let r = remote(&origin);
-    let mut app = IndexApp {
-        origin: origin.id(),
-        url: p.origin.clone(),
-        manifest: p.manifest.clone(),
-        yanked: p.yanked,
-        id: None,
-        summary: None,
-        version: None,
-        license: None,
-        surface: None,
-        tape: None,
-        commit: None,
-        tier: None,
-        permissions: Vec::new(),
-        versions: Vec::new(),
-        kind: None,
-        description: None,
-    };
-    let pick = choose(
-        Some(p),
-        &Want {
-            force: true,
-            ..Want::default()
-        },
-    )
-    .ok();
-    if let Some(Pick {
-        reference: Reference::Commit(c),
-        tier,
-    }) = &pick
-    {
-        app.commit = Some(c.clone());
-        app.tier = Some(*tier);
-    }
-    for v in &p.versions {
-        let read = fetch_checked(dirs, &origin, &r, &v.commit);
-        let mut iv = IndexVersion {
-            commit: v.commit.clone(),
-            tier: v.tier,
-            by: v.by.clone(),
-            date: v.date.map(|d| d.to_string()),
-            yanked: v.yanked,
-            version: None,
-            error: None,
-            entry: None,
-            wasm: None,
-            size: None,
-        };
-        match read {
-            Ok(c) => {
-                iv.version = Some(c.manifest.app.version.clone());
-                let picked = pick
-                    .as_ref()
-                    .is_some_and(|k| k.reference == Reference::Commit(v.commit.clone()));
-                if picked {
-                    let a = &c.manifest.app;
-                    app.id = Some(a.id.clone());
-                    app.summary = Some(a.summary.clone());
-                    app.version = Some(a.version.clone());
-                    app.license = Some(a.license.clone());
-                    app.surface = Some(a.surface.as_str().to_string());
-                    app.tape = a.tape.clone();
-                    app.permissions = c
-                        .manifest
-                        .permissions
-                        .iter()
-                        .map(|m| IndexPermission {
-                            name: m.name.clone(),
-                            why: m.why.clone(),
-                            colour: colour(&m.name),
-                            words: m.words.clone(),
-                        })
-                        .collect();
-                }
-            }
-            Err(e) => iv.error = Some(e.message),
-        }
-        app.versions.push(iv);
-    }
-    Ok(app)
 }
 
 impl Index {

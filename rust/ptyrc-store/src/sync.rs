@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Fetching a registry named by `url` in `store.toml`: its head, depth
-//! 1, with the hardening of an app fetch ([`Repo`]); then its pointer
-//! files and `index.json`, read with `git cat-file`, are written under
-//! `<cache>/ptyrc/registry/<name>/`. Nothing is checked out; the bare
-//! repository is removed after.
-//!
-//! A registry server (`api`): `GET /v1/index.json`, written in the same
-//! layout: a pointer file per app at its [`Origin::registry_path`] and an
-//! `index.json` of [`Index`]. A `tar` app's origin is `HOST/NAME`, HOST
+//! Fetching a registry server (`api`): `GET /v1/index.json`, written
+//! under `<cache>/ptyrc/registry/<name>/`: a pointer file per app at its
+//! [`Origin::registry_path`] and an `index.json` of [`Index`]. A `tar` app's origin is `HOST/NAME`, HOST
 //! the registry's own; a `git` app's, its `url` and `manifest_path`,
 //! which must give its `name`. An app or a version that does not parse
 //! or agree is left out. No clock: `now` is an argument.
@@ -18,42 +12,32 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
-use crate::error::{Error, ErrorKind, Result, check_rel_path};
-use crate::git::{Repo, is_oid};
+use crate::error::{Error, ErrorKind, Result};
+use crate::git::is_oid;
 use crate::index::{FORMAT, INDEX, Index, IndexApp, IndexPermission, IndexVersion};
 use crate::install::{mkdir, write_private};
 use crate::manifest::{MANIFEST, colour, is_name};
-use crate::origin::{Origin, Reference, Remote, base_of, parse_base};
+use crate::origin::{Origin, Reference, base_of, parse_base};
 use crate::registry::{Pick, Pointer, Registry, Tier, Want, choose};
-use crate::tree::{Kind, Tree};
 
 /// A copy older than this is fetched again by the implicit sync.
-pub const MAX_AGE: Duration = Duration::from_secs(24 * 3600);
-/// [`MAX_AGE`] of a registry server's copy.
 pub const MAX_AGE_API: Duration = Duration::from_secs(60);
-/// Bound on one registry fetch, bytes of packs.
-pub const MAX_REGISTRY_FETCH: u64 = 64 << 20;
-/// Bound on the files written, bytes.
-pub const MAX_EXPORT: u64 = 64 << 20;
 /// Bound on one pointer file, bytes.
 pub const MAX_POINTER: u64 = 1 << 20;
 /// Bound on `index.json`, bytes; larger, it is left out.
 pub const MAX_INDEX: u64 = 32 << 20;
 /// Bound on the pointer files of a registry.
 pub const MAX_FILES: usize = 100_000;
-/// Name of the stamp in the copy: `SECONDS COMMIT`; for a registry
-/// server, COMMIT is the sha256 of its `index.json`.
+/// Name of the stamp in the copy: `SECONDS SHA256`, the sha256 of the
+/// server's `index.json`.
 pub const STAMP: &str = ".fetched";
 
 /// What [`sync`] came to.
 #[derive(Debug)]
 pub enum Synced {
-    /// A `path` registry: read as it is.
-    Local,
     /// The copy is younger than `max_age`.
     Fresh,
-    /// The commit fetched; for a registry server, the sha256 of its
-    /// `index.json`.
+    /// The sha256 of the `index.json` fetched.
     Fetched { commit: String },
     /// The fetch failed; the copy of `since` (seconds) is used.
     Stale { error: Error, since: Option<u64> },
@@ -72,12 +56,9 @@ pub fn stamp(reg: &Registry) -> Option<(u64, String)> {
     Some((at.parse().ok()?, commit.to_string()))
 }
 
-/// Fetches `reg` unless it is a `path` registry or its copy is younger
-/// than `max_age` (`None`: always). The caller holds the store lock.
+/// Fetches `reg` unless its copy is younger than `max_age` (`None`:
+/// always). The caller holds the store lock.
 pub fn sync(reg: &Registry, now: SystemTime, max_age: Option<Duration>) -> Synced {
-    let Some(remote) = reg.remote() else {
-        return Synced::Local;
-    };
     let now = secs(now);
     let seen = stamp(reg).filter(|_| reg.dir.is_dir());
     if let (Some(age), Some((at, _))) = (max_age, &seen)
@@ -85,7 +66,7 @@ pub fn sync(reg: &Registry, now: SystemTime, max_age: Option<Duration>) -> Synce
     {
         return Synced::Fresh;
     }
-    match fetch(reg, &remote, now) {
+    match fetch_api(reg, &reg.api, now) {
         Ok(commit) => Synced::Fetched { commit },
         Err(error) if reg.dir.is_dir() => Synced::Stale {
             error,
@@ -114,81 +95,6 @@ fn swap_in(reg: &Registry, new: &Path) -> Result<()> {
     }
     std::fs::rename(new, &reg.dir).map_err(|e| Error::io(reg.dir.display(), e))?;
     let _ = std::fs::remove_dir_all(&old);
-    Ok(())
-}
-
-fn fetch(reg: &Registry, remote: &Remote, now: u64) -> Result<String> {
-    if let Remote::Registry(base) = remote {
-        return fetch_api(reg, base, now);
-    }
-    let git = beside(reg, "git")?;
-    let new = beside(reg, "new")?;
-    let _ = std::fs::remove_dir_all(&git);
-    let res = (|| {
-        let repo = Repo::open(&git)?.max_fetch(MAX_REGISTRY_FETCH);
-        let commit = repo.fetch(remote, &Reference::Head).map_err(|e| Error {
-            message: format!("registry {}: {}", reg.name, e.message),
-            ..e
-        })?;
-        let tree = repo.tree(&commit, None)?;
-        export(&tree, &new)?;
-        write_private(&new.join(STAMP), format!("{now} {commit}\n").as_bytes())?;
-        swap_in(reg, &new)?;
-        Ok(commit)
-    })();
-    let _ = std::fs::remove_dir_all(&git);
-    let _ = std::fs::remove_dir_all(&new);
-    res
-}
-
-/// Whether `path` of a registry is kept: `index.json`, or a `.toml`
-/// under `apps/`, no component hidden, 18 deep at most.
-fn kept(path: &str) -> bool {
-    if path == "index.json" {
-        return true;
-    }
-    let parts: Vec<&str> = path.split('/').collect();
-    parts.len() >= 2
-        && parts.len() <= 18
-        && parts[0] == "apps"
-        && path.ends_with(".toml")
-        && parts.iter().all(|p| !p.starts_with('.'))
-        && check_rel_path(path).is_ok()
-}
-
-/// Writes the pointer files and `index.json` of `tree` under `out`:
-/// directories 0700, files 0600.
-pub fn export(tree: &dyn Tree, out: &Path) -> Result<()> {
-    let _ = std::fs::remove_dir_all(out);
-    mkdir(out)?;
-    let mut nodes = tree.nodes()?;
-    nodes.retain(|n| n.kind == Kind::File && kept(&n.path));
-    nodes.sort_by(|a, b| a.path.cmp(&b.path));
-    let too = |what: String| {
-        Err(Error::new(ErrorKind::Registry, what).with_hint("a registry of pointer files only"))
-    };
-    if nodes.len() > MAX_FILES + 1 {
-        return too(format!("more than {MAX_FILES} pointer files"));
-    }
-    let mut total = 0u64;
-    for n in nodes {
-        let max = match n.path.as_str() {
-            "index.json" => MAX_INDEX,
-            _ => MAX_POINTER,
-        };
-        if n.size > max {
-            if n.path == "index.json" {
-                continue;
-            }
-            return too(format!("{}: more than {max} bytes", n.path));
-        }
-        total += n.size;
-        if total > MAX_EXPORT {
-            return too(format!("pointer files: more than {MAX_EXPORT} bytes"));
-        }
-        let bytes = tree.read(&n)?;
-        write_private(&out.join(&n.path), &bytes)?;
-    }
     Ok(())
 }
 
