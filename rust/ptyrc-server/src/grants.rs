@@ -4,7 +4,6 @@
 //! `ptyrc_rules::grants`; who asks and the check of a request are the
 //! layer's (`confetti`).
 
-pub(crate) use crate::confetti::check::denied;
 pub(crate) use crate::confetti::identity::Identity;
 #[cfg(test)]
 pub(crate) use ptyrc_rules::grants::METHODS;

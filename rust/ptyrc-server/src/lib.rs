@@ -25,7 +25,6 @@ mod hostio;
 mod hotkey;
 pub mod keys;
 pub mod layer;
-mod lower;
 pub mod mouse;
 mod paging;
 mod permissions;

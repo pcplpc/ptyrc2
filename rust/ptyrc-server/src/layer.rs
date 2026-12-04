@@ -16,7 +16,7 @@ use serde_json::Value;
 use std::os::fd::BorrowedFd;
 use std::time::Duration;
 
-pub use crate::driver::Lx;
+pub use crate::driver::{Lx, Start};
 
 /// A request, numbered by the driver: the same number in
 /// [`Layer::after`] and [`Lx::answer`].

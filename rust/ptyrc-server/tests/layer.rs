@@ -455,3 +455,36 @@ fn a_layer_that_binds() {
     s.reconnect();
     s.end();
 }
+
+/// `toy.start`: what the table keeps of the start of an entry.
+struct Starts;
+
+impl Layer for Starts {
+    fn name(&self) -> &'static str {
+        "starts"
+    }
+    fn before(&mut self, req: &mut Req, lx: &mut Lx) -> Before {
+        if req.method != "toy.start" {
+            return Before::Pass;
+        }
+        let app = req.params["app"].as_u64().unwrap_or(u64::MAX);
+        let start = lx.start(app);
+        let start = start.map(|s| json!({"store": s.store, "surface": s.surface.is_some()}));
+        Before::Answer(Ok(start.unwrap_or(Value::Null)))
+    }
+}
+
+#[test]
+fn a_layer_reads_a_start() {
+    let mut s = Session::start(|| Box::new(Starts));
+    assert_eq!(s.ok("toy.start", json!({"app": 99})), Value::Null);
+    let started = s.ok(
+        "app.start",
+        json!({"argv": ["sleep", "60"], "name": "bare"}),
+    );
+    let app = started["app"]["id"].as_u64().unwrap();
+    let start = s.ok("toy.start", json!({"app": app}));
+    assert_eq!(start, json!({"store": false, "surface": false}));
+    s.ok("app.stop", json!({"app": app}));
+    s.end();
+}

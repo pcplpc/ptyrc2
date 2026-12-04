@@ -164,7 +164,9 @@ impl Driver {
     /// The event `move` to `conn`: the frame `to`; 0 below `layout`, the
     /// one frame such an app knows (as `frame.get`, `draw.list`).
     pub(super) fn send_move(&mut self, conn: ConnId, to: u32, engine: &mut dyn Engine) {
-        let blind = self.own(conn).is_some_and(|o| o.degree < Degree::Layout);
+        let app = self.conns.get(&conn).and_then(|c| c.app);
+        let app = app.and_then(|id| self.apps.as_ref()?.get(id));
+        let blind = app.is_some_and(|a| a.grants.narrowed() && a.grants.degree() < Degree::Layout);
         let frame = if blind { 0 } else { to };
         self.send_event(conn, "move", json!({"frame": frame}), engine);
     }
@@ -211,16 +213,14 @@ impl Driver {
             Some(Reply::Ok(list)) => list["sprites"].as_array().cloned().unwrap_or_default(),
             _ => Vec::new(),
         };
-        let mine =
-            |id: u64| (conns.iter()).any(|c| self.drawn.get(c).is_some_and(|d| d.contains(&id)));
+        let mine = |s: &Value| (s["owner"].as_u64()).is_some_and(|o| conns.contains(&ConnId(o)));
         let there = |f: &Value| {
             f.as_u64()
                 .is_some_and(|f| f == u64::from(from) || f == u64::from(crate::rpc::NOWHERE))
         };
         let ids: Vec<u64> = (listed.iter())
-            .filter(|s| there(&s["frame"]))
+            .filter(|s| there(&s["frame"]) && mine(s))
             .filter_map(|s| s["id"].as_u64())
-            .filter(|id| mine(*id))
             .collect();
         for id in ids {
             call(self, "draw.update", json!({"id": id, "frame": to}));

@@ -5,14 +5,13 @@ use crate::apps::{Apps, Given, Refused, State};
 use crate::conn::Conn;
 use crate::engine::{ConnId, Ctx, Effects, Engine, Reply, SessionInfo, Token};
 use crate::grab::{self, Grab};
-use crate::grants::{self, Degree, Grants, Identity, Surface, Verdict, Why};
+use crate::grants::{self, Grants, Identity, Surface, Verdict, Why};
 use crate::hands::Hands;
 use crate::host::Host;
 use crate::hostcolors::{Known, QUERY_BG, QUERY_FG, Replies};
 use crate::hotkey::{self, Hotkey};
 use crate::keys;
 use crate::layer::{self, AppChange, Before, How, Layer, Peer, Req, ReqId};
-use crate::lower::{self, Cut, Plan};
 use crate::mouse;
 use crate::paging;
 use crate::permissions::{self, Declared, Entry};
@@ -30,7 +29,7 @@ use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGTERM, SIGWINCH};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::{self, Read};
 use std::os::fd::AsFd;
@@ -216,10 +215,6 @@ impl Clock {
     }
 }
 
-/// Below `layout`, the frame an app reads and the corner of its view on
-/// the screen (`Driver::read_view`).
-type ReadView = (u32, [u16; 2]);
-
 pub(crate) struct Driver {
     cfg: Config,
     info: SessionInfo,
@@ -266,8 +261,6 @@ pub(crate) struct Driver {
     /// Union of the topics clients subscribed to.
     topics: HashSet<String>,
     pending: HashMap<Token, (ConnId, Value)>,
-    /// The pending requests whose answer is cut to a degree.
-    cuts: HashMap<Token, (Cut, Degree, Option<ReadView>)>,
     /// Events to send once the request being answered is: connection,
     /// topic, data.
     after: Vec<(ConnId, String, Value)>,
@@ -283,8 +276,6 @@ pub(crate) struct Driver {
     host_mouse: mouse::HostMouse,
     /// The sprite the last `hover` event named.
     hovered: Option<Value>,
-    /// Who heard the last `hover`: told of the leave.
-    hover_heard: BTreeSet<ConnId>,
     /// A press went to this sprite: so do the moves and the release.
     mouse_held: Option<Value>,
     /// A replay: makes the engine again when the tape is rewound.
@@ -295,8 +286,6 @@ pub(crate) struct Driver {
     handoff_kill: Option<Duration>,
     /// Starts held by the pop-up, the one shown first (`asks.rs`).
     asks: VecDeque<asks::Asking>,
-    /// The sprites each narrowed connection put (`own`).
-    drawn: HashMap<ConnId, HashSet<u64>>,
     /// The surfaces that follow their panes (`heir`).
     follow: heir::Follow,
     /// The effects told the pointer (`nozzle`).
@@ -563,8 +552,7 @@ mod asks;
 mod heir;
 mod lx;
 mod nozzle;
-mod own;
-pub use lx::Lx;
+pub use lx::{Lx, Start};
 
 impl Driver {
     fn start(cfg: Config) -> Result<Driver, RunError> {
@@ -670,7 +658,6 @@ impl Driver {
             conns: BTreeMap::new(),
             topics: HashSet::new(),
             pending: HashMap::new(),
-            cuts: HashMap::new(),
             hostio: crate::hostio::Hostio::spawn(
                 crate::hostio::State::from_env(),
                 crate::hostio::State::from_env(),
@@ -687,13 +674,11 @@ impl Driver {
             replies_until: None,
             host_mouse: mouse::HostMouse::Off,
             hovered: None,
-            hover_heard: BTreeSet::new(),
             mouse_held: None,
             factory: None,
             handoff: false,
             handoff_kill: None,
             asks: VecDeque::new(),
-            drawn: HashMap::new(),
             follow: heir::Follow::default(),
             nozzles: nozzle::Nozzles::default(),
             pointable: HashSet::new(),
@@ -759,7 +744,6 @@ impl Driver {
             conns: BTreeMap::new(),
             topics: HashSet::new(),
             pending: HashMap::new(),
-            cuts: HashMap::new(),
             hostio: crate::hostio::Hostio::spawn(
                 crate::hostio::State::from_env(),
                 crate::hostio::State::from_env(),
@@ -775,13 +759,11 @@ impl Driver {
             replies_until: None,
             host_mouse: mouse::HostMouse::Off,
             hovered: None,
-            hover_heard: BTreeSet::new(),
             mouse_held: None,
             factory: None,
             handoff: false,
             handoff_kill: None,
             asks: VecDeque::new(),
-            drawn: HashMap::new(),
             follow: heir::Follow::default(),
             nozzles: nozzle::Nozzles::default(),
             pointable: HashSet::new(),
@@ -1291,13 +1273,12 @@ impl Driver {
             Some(mut data) => {
                 self.hovered = Some(data["sprite"].clone());
                 data["mods"] = json!(report.mods());
-                self.emit_pointer("hover", data, &BTreeSet::new(), engine);
+                self.emit_pointer("hover", data, engine);
             }
             None if self.hovered.take().is_some() => {
                 let data = json!({"sprite": null, "at": null, "x": report.x, "y": report.y,
                                   "frame": null, "pos": null, "mods": report.mods()});
-                let heard = std::mem::take(&mut self.hover_heard);
-                self.emit_pointer("hover", data, &heard, engine);
+                self.emit_pointer("hover", data, engine);
             }
             None => {}
         }
@@ -1380,7 +1361,7 @@ impl Driver {
                     data["button"] = json!(report.button());
                     data["action"] = json!(report.action());
                     data["mods"] = json!(report.mods());
-                    if !self.emit_pointer("mouse", data, &BTreeSet::new(), engine) {
+                    if !self.emit_pointer("mouse", data, engine) {
                         out.extend(app(report).unwrap_or_default());
                     }
                 }
@@ -2001,7 +1982,7 @@ impl Driver {
         &mut self,
         conn: ConnId,
         method: &str,
-        mut params: Value,
+        params: Value,
         engine: &mut dyn Engine,
         in_batch: bool,
     ) -> Option<Result<Value, RpcError>> {
@@ -2018,109 +1999,26 @@ impl Driver {
         if hostfn::is_host(method) {
             return self.host_call(conn, method, params, in_batch);
         }
-        // An app that does not hold the whole session sees its own.
-        let own = self.own(conn);
-        if let Some(own) = &own {
-            let now = self.now();
-            if let Err(e) = self.own_params(own, method, &mut params) {
-                return Some(Err(e));
-            }
-            // Its frame gone: what it draws is shown nowhere, not refused.
-            let frame = params.get("frame").and_then(Value::as_u64);
-            if let Some(frame) = frame.filter(|f| *f != 0 && own.frame() == Some(*f as u32))
-                && self.frame_id(conn, json!(frame), engine).is_err()
-            {
-                params["frame"] = json!(crate::rpc::NOWHERE);
-            }
-            if let Err(e) = self.own_limits(conn, own, method, &params, engine, now) {
-                return Some(Err(e));
-            }
-            // Below `shape`, told unscrolled: its frame cells, the view's.
-            if own.degree < Degree::Shape
-                && matches!(method, "draw.put" | "draw.update" | "draw.ext")
-            {
-                let frame = params.get("frame").and_then(Value::as_u64);
-                let frame = (frame.and_then(|f| u32::try_from(f).ok())).or(own.frame());
-                let origin = engine.view_of(frame.unwrap_or(ptyrc_core::RAW));
-                lower::in_view(&mut params, origin.map_or([0, 0], |(_, origin)| origin));
-            }
-            // Below `layout`: its reads of its surface, told as frame 0.
-            let view = self.read_view(conn, own, engine);
-            // What it may be pointed at by default: a widget, a sprite in
-            // front (the host mouse is asked for it).
-            let front = params
-                .get("layer")
-                .and_then(Value::as_i64)
-                .is_some_and(|l| l > 0);
-            let pointable = method == "widget.show"
-                || (front && matches!(method, "draw.put" | "draw.ext" | "draw.update"));
-            let answer = self.cut_answer(conn, method, params, engine, in_batch, view);
-            let answer = answer.map(|answer| {
-                let mut answer = answer.map_err(lower::scrub)?;
-                self.own_answer(conn, own, method, &mut answer);
-                if own.degree < Degree::Shape {
-                    let origin = |f: u64| Some(engine.view_of(u32::try_from(f).ok()?)?.1);
-                    lower::unscrolled(&mut answer, &origin);
-                }
-                if let Some((_, at)) = view {
-                    lower::on_surface(&mut answer, at);
-                }
-                Ok(answer)
-            });
-            if pointable && matches!(answer, Some(Ok(_))) && self.pointable.insert(conn) {
-                self.refresh_topics();
-                self.sync_host_mouse(engine);
-            }
-            return answer;
+        // What a narrowed app may be pointed at by default: a widget, a
+        // sprite in front (the host mouse is asked for it).
+        let front = (params.get("layer").and_then(Value::as_i64)).is_some_and(|l| l > 0);
+        let pointable = (method == "widget.show"
+            || (front && matches!(method, "draw.put" | "draw.ext" | "draw.update")))
+            && self.narrowed(conn);
+        let answer = self.answer(conn, method, params, engine, in_batch);
+        if pointable && matches!(answer, Some(Ok(_))) && self.pointable.insert(conn) {
+            self.refresh_topics();
+            self.sync_host_mouse(engine);
         }
-        self.cut_answer(conn, method, params, engine, in_batch, None)
+        answer
     }
 
-    /// `answer`, cut to the degree of an app below `text`; `view`: the
-    /// frame it reads below `layout` and the corner of its view.
-    fn cut_answer(
-        &mut self,
-        conn: ConnId,
-        method: &str,
-        params: Value,
-        engine: &mut dyn Engine,
-        in_batch: bool,
-        view: Option<ReadView>,
-    ) -> Option<Result<Value, RpcError>> {
-        let lower = matches!(self.verdict(conn, method, &params), Verdict::Lower(_));
-        // An app below `text`: its answers cut to its degree.
-        let Some((degree, words, hand)) = self.cut_of(conn) else {
-            return self.answer(conn, method, params, engine, in_batch);
-        };
-        let read = view.map_or(ptyrc_core::RAW, |(frame, _)| frame);
-        let answer = match lower::plan(method, &params, degree, &words, &hand, read) {
-            // Fail closed: lowered by the table, not planned.
-            Plan::Pass if lower => Some(Err(grants::denied(method, Why::Unlisted))),
-            Plan::Pass => self.answer(conn, method, params, engine, in_batch),
-            Plan::Answer(mut value) => {
-                value["degree"] = json!(degree.name());
-                Some(Ok(value))
-            }
-            Plan::Ask(method, params, cut) => {
-                match self.answer(conn, method, params, engine, in_batch) {
-                    Some(answer) => Some(answer.map(|value| cut.apply(value, degree))),
-                    None => {
-                        // Pending: cut when the engine completes it.
-                        self.cuts
-                            .insert(Token(self.next_token - 1), (cut, degree, view));
-                        None
-                    }
-                }
-            }
-        };
-        answer.map(|answer| answer.map_err(lower::scrub))
-    }
-
-    /// The degree and the words of `conn` when its answers are cut: an
-    /// app that holds less than `text`.
-    fn cut_of(&self, conn: ConnId) -> Option<(Degree, Vec<String>, grants::Hand)> {
-        let (_, held) = self.asker(conn).ok()??;
-        Some((held.cut()?, held.words.clone(), held.hand.clone()))
+    /// `conn` is bound to an app that does not hold the whole session.
+    /// Until the pointer of an effect and the surface move to the layer.
+    fn narrowed(&self, conn: ConnId) -> bool {
+        let app = self.conns.get(&conn).and_then(|c| c.app);
+        let app = app.and_then(|id| self.apps.as_ref()?.get(id));
+        app.is_some_and(|app| app.grants.narrowed())
     }
 
     /// Answer a request that passed the check.
@@ -2325,11 +2223,6 @@ impl Driver {
             // Sent after the answer, to this client only.
             for topic in &topics {
                 let state = self.topic_state(topic, engine, false);
-                let state = (state.into_iter()).filter_map(|data| match topic == "widgets" {
-                    true => self.widget_to(conn, &data).unwrap_or(Some(data)),
-                    false => Some(data),
-                });
-                let state: Vec<Value> = state.collect();
                 self.after
                     .extend(state.into_iter().map(|data| (conn, topic.clone(), data)));
             }
@@ -2481,20 +2374,6 @@ impl Driver {
             Reply::Err(error) => Err(error),
             Reply::Pending => Err(RpcError::new(ErrorCode::Internal, "frame.get")),
         }
-    }
-
-    /// Below `layout`, the frame its reads are of and the corner of its
-    /// view on the screen; `None`: the raw one, or its frame gone.
-    fn read_view(
-        &mut self,
-        conn: ConnId,
-        own: &own::Own,
-        engine: &mut dyn Engine,
-    ) -> Option<ReadView> {
-        let frame = own.read().filter(|_| own.degree < Degree::Layout)?;
-        let info = self.frame_info(conn, json!(frame), engine).ok()?;
-        let corner = |i: usize| info["rect"][i].as_u64().and_then(|v| u16::try_from(v).ok());
-        Some((frame, [corner(0)?, corner(1)?]))
     }
 
     /// Topic `apps`: the entries that changed, those that left.
@@ -2900,11 +2779,6 @@ impl Driver {
             }
             for topic in topics {
                 for data in self.topic_state(&topic, engine, true) {
-                    let data = match topic == "widgets" {
-                        true => self.widget_to(id, &data).unwrap_or(Some(data)),
-                        false => Some(data),
-                    };
-                    let Some(data) = data else { continue };
                     self.tell(id, &topic, data, How::Resume, engine);
                 }
             }
@@ -3300,31 +3174,9 @@ impl Driver {
             self.send_event(conn, &topic, data, engine);
         }
         for (token, result) in fx.completions {
-            let cut = self.cuts.remove(&token);
             let asked = self.asked.remove(&token);
             if let Some((conn, id)) = self.pending.remove(&token) {
-                let mut result = match cut {
-                    Some((cut, degree, view)) => result
-                        .map(|value| {
-                            let mut value = cut.apply(value, degree);
-                            if degree < Degree::Shape {
-                                // Its frame's origin now; below `layout`,
-                                // the frame it reads alone.
-                                let origin = |f: u64| {
-                                    let f = u32::try_from(f).ok()?;
-                                    view.is_none_or(|(read, _)| read == f).then_some(())?;
-                                    Some(engine.view_of(f)?.1)
-                                };
-                                lower::unscrolled(&mut value, &origin);
-                            }
-                            if let Some((_, at)) = view {
-                                lower::on_surface(&mut value, at);
-                            }
-                            value
-                        })
-                        .map_err(lower::scrub),
-                    None => result,
-                };
+                let mut result = result;
                 if let Some((req, method)) = asked {
                     lhook!(self, engine, |layer, lx| layer.after(
                         conn,
@@ -3365,20 +3217,6 @@ impl Driver {
         }
     }
 
-    /// A `widgets` event to a narrowed app (Its own): its own widget
-    /// alone, `frame` 0 below `layout`, as `move` and `frame.get` tell
-    /// it; of `surface = "widget"`, in its own cells. `None`: not narrowed, told as it is; `Some(None)`: not told.
-    fn widget_to(&self, conn: ConnId, data: &Value) -> Option<Option<Value>> {
-        let own = self.own(conn)?;
-        let owner = data.get("owner").and_then(Value::as_u64);
-        let mine = owner.is_some_and(|o| own.conns.contains(&ConnId(o)));
-        Some(mine.then(|| {
-            let mut told = data.clone();
-            own::told_widget(&own, &mut told);
-            told
-        }))
-    }
-
     /// An event on a topic, to each connection that subscribed to it.
     fn emit(&mut self, topic: &str, data: Value, engine: &mut dyn Engine) {
         if self.busy {
@@ -3412,18 +3250,6 @@ impl Driver {
                 }
             }
         }
-        let mut widget = HashMap::new();
-        if topic == "widgets" {
-            let readers = (self.conns.iter())
-                .filter(|(_, c)| c.topics.contains(topic) && !c.paused)
-                .map(|(id, _)| *id)
-                .collect::<Vec<_>>();
-            for id in readers {
-                if let Some(told) = self.widget_to(id, &data) {
-                    widget.insert(id, told);
-                }
-            }
-        }
         let message = event(topic, data);
         let reads = |c: &(&ConnId, &mut Conn)| c.1.topics.contains(topic) && !c.1.paused;
         for (id, conn) in self.conns.iter_mut().filter(reads) {
@@ -3435,16 +3261,37 @@ impl Driver {
                 Some(_) => continue,
                 None => {}
             }
-            match widget.remove(id) {
-                Some(Some(told)) => {
-                    conn.send(&event(topic, told));
-                    continue;
-                }
-                Some(None) => continue,
-                None => {}
-            }
             conn.send(&message);
         }
+    }
+
+    /// `topic` of a report on a sprite, or of a leave (no `owner`), to
+    /// each listener: the layer's `on_hit`, else told without the
+    /// members for the driver alone. True: taken from the program.
+    fn emit_pointer(&mut self, topic: &str, data: Value, engine: &mut dyn Engine) -> bool {
+        let mut bare = data.clone();
+        if let Some(object) = bare.as_object_mut() {
+            for member in ["owner", "widget", "layer"] {
+                object.remove(member);
+            }
+        }
+        let listeners: Vec<ConnId> = (self.conns.iter())
+            .filter(|(_, c)| c.topics.contains(topic) && !c.paused)
+            .map(|(id, _)| *id)
+            .collect();
+        let mut taken = false;
+        for id in listeners {
+            let hit = lhook!(self, engine, |layer, lx| layer.on_hit(id, topic, &data, lx));
+            let (told, takes) = match hit.flatten() {
+                Some(hit) => (hit.told, hit.takes),
+                None => (Some(bare.clone()), true),
+            };
+            taken |= takes;
+            if let Some(told) = told {
+                self.tell(id, topic, told, How::Topic, engine);
+            }
+        }
+        taken
     }
 
     /// Close the connections marked dead.
@@ -3465,7 +3312,6 @@ impl Driver {
         }
         for id in dead {
             self.conns.remove(&id);
-            self.drawn.remove(&id);
             self.nozzles.forget_conn(id);
             self.pointable.remove(&id);
             if let Some(apps) = &mut self.apps {
@@ -3473,8 +3319,6 @@ impl Driver {
             }
             self.grab.take_if(|g| g.conn == id);
             self.pending.retain(|_, (conn, _)| *conn != id);
-            self.cuts
-                .retain(|token, _| self.pending.contains_key(token));
             self.refresh_topics();
             self.sync_host_mouse(engine);
             hook!(self, engine, self.now(), |ctx| engine

@@ -232,6 +232,19 @@ fn no_app(what: &str) -> RpcError {
 }
 
 impl Driver {
+    /// The file `handle` of the app `conn` is bound to: its path, its
+    /// kind, whether it may be written. `None`: no app, or not one of
+    /// its handles. For `file.*`.
+    fn file_of(
+        &self,
+        conn: ConnId,
+        handle: &str,
+    ) -> Option<(std::path::PathBuf, ptyrc_store::FileKind, bool)> {
+        let id = self.conns.get(&conn)?.app?;
+        let named = self.apps.as_ref()?.get(id)?.file(handle)?;
+        Some((named.path.to_path_buf(), named.kind, named.writable))
+    }
+
     /// A host function, past the check. `None`: pending on the worker.
     pub(super) fn host_call(
         &mut self,

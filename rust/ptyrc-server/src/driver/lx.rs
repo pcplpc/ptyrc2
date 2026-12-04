@@ -18,6 +18,23 @@ pub struct Lx<'a> {
     e: &'a mut dyn Engine,
 }
 
+/// What the table keeps of the start of an entry. Until starts and
+/// the surface move to the layer.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Start {
+    /// A store app.
+    pub store: bool,
+    /// Of a store app; of a native app below `layout`, the frame the
+    /// user gave.
+    pub surface: Option<ptyrc_rules::surface::Surface>,
+    /// The launcher's options: `--front` or `--back`, `--prefer`,
+    /// `--alpha`, `--border`.
+    pub front: Option<bool>,
+    pub prefer: Option<String>,
+    pub alpha: Option<f64>,
+    pub border: Option<String>,
+}
+
 /// What happens while a hook runs, delivered once it returns.
 pub(super) enum Queued {
     Fx(Effects),
@@ -95,6 +112,28 @@ impl<'a> Lx<'a> {
     pub fn identity(&self, app: u64) -> Option<(&Identity, &Grants)> {
         let app = self.d.apps.as_ref()?.get(app)?;
         Some((app.identity.as_ref()?, &app.grants))
+    }
+
+    /// What the table keeps of the start of an entry. Until starts and
+    /// the surface move to the layer.
+    pub fn start(&self, app: u64) -> Option<Start> {
+        use crate::grants::Surface as In;
+        use ptyrc_rules::surface::Surface as Out;
+        let app = self.d.apps.as_ref()?.get(app)?;
+        let surface = super::heir::surface(app).map(|s| match s {
+            In::Widget(frame) => Out::Widget(frame),
+            In::Frame(frame) => Out::Frame(frame),
+            In::Screen(frame) => Out::Screen(frame),
+        });
+        let given = &app.given;
+        Some(Start {
+            store: app.store().is_some(),
+            surface,
+            front: given.front,
+            prefer: given.prefer.clone(),
+            alpha: given.alpha,
+            border: given.border.clone(),
+        })
     }
 
     /// The entry of the table a connection belongs to.

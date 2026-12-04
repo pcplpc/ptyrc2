@@ -6,15 +6,15 @@
 //! band of layers, behind unless it holds `front`; its surface (a
 //! draw put on its frame, or nowhere); the limits of the driver.
 
-use super::Driver;
-use crate::apps::Given;
-use crate::engine::{ConnId, Engine};
-use crate::grants::{self, Degree, Permission, Surface};
-use crate::layer::How;
+use super::identity::Who;
+use crate::engine::ConnId;
+use crate::layer::{Hit, Lx, Start};
 use ptyrc_proto::{ErrorCode, RpcError};
+use ptyrc_rules::grants::{Degree, Hand, Permission};
+use ptyrc_rules::lower;
+use ptyrc_rules::surface::Surface;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
-use std::time::Duration;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Frame names resolved by the cursor or the heat: of `shape`.
 const OF_SHAPE: [&str; 3] = ["active", "quietest", "idle"];
@@ -47,15 +47,15 @@ fn reserved(border: &Value) -> bool {
     named(base) || (double && (filled(object.get("style")) || filled(title)))
 }
 
-/// The limits of the driver for a store app, all its connections.
-pub(super) const MAX_SPRITES: usize = 256;
-pub(super) const MAX_WIDGETS: usize = 16;
-pub(super) const MAX_TOPICS: usize = 32;
+/// The limits of a store app, all its connections.
+const MAX_SPRITES: usize = 256;
+const MAX_WIDGETS: usize = 16;
+const MAX_TOPICS: usize = 32;
 
 /// Of a store app: its layer, one band of its own between those of the
 /// driver: behind, between `wallpaper` and `back` (-98 to -2); in
 /// front, between `front` and `hud` (2 to 98).
-pub(super) fn band(app: u64, front: bool) -> i32 {
+fn band(app: u64, front: bool) -> i32 {
     let band = 2 + (app % 97) as i32;
     if front { band } else { -band }
 }
@@ -78,112 +78,96 @@ fn limit(method: &str, what: &str, max: usize) -> RpcError {
     ))
 }
 
+fn absent(id: &Value) -> RpcError {
+    RpcError::new(ErrorCode::NoSprite, format!("no such sprite: {id}"))
+}
+
 /// What a narrowed connection may see of the table: its app, its
 /// connections, its degree.
 pub(super) struct Own {
     pub app: u64,
     pub conns: BTreeSet<ConnId>,
     pub degree: Degree,
-    /// A store app: its band, the limits.
-    pub store: bool,
     pub front: bool,
     pub front_widget: bool,
-    /// Of a store app; of a native app below `layout`, the frame the
-    /// user gave.
-    pub surface: Option<Surface>,
     pub screen_wide: bool,
-    /// The launcher's options of a store app.
-    pub given: Given,
+    /// A store app (its band, the limits), its surface, the launcher's
+    /// options.
+    pub start: Start,
 }
 
 impl Own {
+    /// `Some` when `conn` is bound to an app that does not hold the
+    /// whole session.
+    pub fn of(who: &Who, conn: ConnId, lx: &Lx) -> Option<Own> {
+        let app = who.app(conn)?;
+        let (_, held) = lx.identity(app)?;
+        held.narrowed().then(|| Own {
+            app,
+            conns: lx.conns_of(app).into_iter().collect(),
+            degree: held.degree(),
+            front: held.holds(Permission::Front),
+            front_widget: held.holds(Permission::Front) || held.holds(Permission::FrontWidget),
+            screen_wide: held.holds(Permission::ScreenWide),
+            start: lx.start(app).unwrap_or_default(),
+        })
+    }
+
     /// The frame of its surface, when it has one.
     pub fn frame(&self) -> Option<u32> {
-        match self.surface? {
-            Surface::Frame(frame) | Surface::Screen(frame) => Some(frame),
-            Surface::Widget(_) => None,
-        }
+        self.start.surface?.frame()
     }
 
     /// Below `layout`, of `surface = "widget"`: its widgets are told in
     /// their own cells (`lower::own_widget`, `lower::on_widget`).
-    pub fn widget_cells(&self) -> bool {
-        self.degree < Degree::Layout && matches!(self.surface, Some(Surface::Widget(_)))
-    }
-
-    fn of(&self) -> Option<ptyrc_rules::surface::Surface> {
-        use ptyrc_rules::surface::Surface as Of;
-        Some(match self.surface? {
-            Surface::Widget(frame) => Of::Widget(frame),
-            Surface::Frame(frame) => Of::Frame(frame),
-            Surface::Screen(frame) => Of::Screen(frame),
-        })
+    fn widget_cells(&self) -> bool {
+        self.degree < Degree::Layout && matches!(self.start.surface, Some(Surface::Widget(_)))
     }
 
     /// The frame a draw of a store app is put on, whatever it named
     /// (`ptyrc_rules::surface::clip`). None: as named.
     fn clip(&self, method: &str, params: &Value) -> Option<u32> {
         let layout = self.degree >= Degree::Layout;
-        ptyrc_rules::surface::clip(self.of()?, self.screen_wide, layout, method, params)
+        ptyrc_rules::surface::clip(
+            self.start.surface?,
+            self.screen_wide,
+            layout,
+            method,
+            params,
+        )
     }
 
     /// The frame it reads below `layout`, that of its draws
     /// (`Surface::read`); `None`: the raw one.
     pub fn read(&self) -> Option<u32> {
-        let frame = self.of()?.read(self.screen_wide);
+        let frame = self.start.surface?.read(self.screen_wide);
         (frame != ptyrc_core::RAW).then_some(frame)
     }
-}
 
-fn absent(id: &Value) -> RpcError {
-    RpcError::new(ErrorCode::NoSprite, format!("no such sprite: {id}"))
-}
-
-impl Driver {
-    /// `Some` when `conn` is bound to an app that does not hold the
-    /// whole session.
-    pub(super) fn own(&self, conn: ConnId) -> Option<Own> {
-        let id = self.conns.get(&conn)?.app?;
-        let app = self.apps.as_ref()?.get(id)?;
-        app.grants.narrowed().then(|| Own {
-            app: id,
-            conns: app.conns.clone(),
-            degree: app.grants.degree(),
-            store: app.store().is_some(),
-            front: app.grants.holds(Permission::Front),
-            front_widget: (app.grants.holds(Permission::Front)
-                || app.grants.holds(Permission::FrontWidget)),
-            // Of a native app: the frame the user gave, below `layout`.
-            surface: super::heir::surface(app),
-            screen_wide: app.grants.holds(Permission::ScreenWide),
-            given: Given {
-                files: Vec::new(),
-                ..app.given.clone()
-            },
-        })
+    fn mine(&self, item: &Value) -> bool {
+        let owner = item.get("owner").and_then(Value::as_u64);
+        owner.is_some_and(|o| self.conns.contains(&ConnId(o)))
     }
+}
 
-    /// The file `handle` of the app `conn` is bound to: its path, its
-    /// kind, whether it may be written. `None`: no app, or not one of
-    /// its handles. For `file.*`.
-    pub(super) fn file_of(
-        &self,
-        conn: ConnId,
-        handle: &str,
-    ) -> Option<(std::path::PathBuf, ptyrc_store::FileKind, bool)> {
-        let id = self.conns.get(&conn)?.app?;
-        let named = self.apps.as_ref()?.get(id)?.file(handle)?;
-        Some((named.path.to_path_buf(), named.kind, named.writable))
+/// What the layer keeps of the objects of narrowed connections.
+#[derive(Default)]
+pub(super) struct Objects {
+    /// The sprites each put.
+    drawn: HashMap<ConnId, HashSet<u64>>,
+    /// Told the last `hover` it was offered: told of the leave.
+    hovered: HashSet<ConnId>,
+}
+
+impl Objects {
+    pub fn forget(&mut self, conn: ConnId) {
+        self.drawn.remove(&conn);
+        self.hovered.remove(&conn);
     }
 
     /// Before the request: a sprite of another, absent; `draw.clear
     /// {all}`, its own; a frame it may not resolve, the surface.
-    pub(super) fn own_params(
-        &self,
-        own: &Own,
-        method: &str,
-        params: &mut Value,
-    ) -> Result<(), RpcError> {
+    pub fn params(&self, own: &Own, method: &str, params: &mut Value) -> Result<(), RpcError> {
         let by_id = matches!(method, "draw.update" | "draw.remove")
             || (method == "draw.ext" && params.get("id").is_some());
         if by_id {
@@ -202,18 +186,19 @@ impl Driver {
             object.remove("all");
         }
         // The composed picture: its own sprites alone.
-        if ptyrc_rules::lower::composes_own(method) {
+        if lower::composes_own(method) {
             let owners: Vec<u64> = own.conns.iter().map(|c| c.0).collect();
             object.insert("owners".into(), json!(owners));
         }
         // A store app names no layer: its band; in front with the
         // permission, else behind (the lesser form); `--front`,
         // `--back`: as the user said.
-        if own.store {
+        let start = &own.start;
+        if start.store {
             let asked = object.get("layer").filter(|l| !l.is_null()).cloned();
             let front = asked.as_ref().is_some_and(in_front);
             let modal = object.get("modal") == Some(&Value::Bool(true));
-            let by_hand = own.given.front;
+            let by_hand = start.front;
             let new = matches!(method, "draw.put")
                 || (method == "draw.ext" && !object.contains_key("id"));
             let layer = match method {
@@ -233,14 +218,14 @@ impl Driver {
                 object.insert("layer".into(), json!(band(own.app, front)));
             }
             // `--alpha`: the opacity of its sprites, multiplied.
-            if let Some(alpha) = own.given.alpha {
+            if let Some(alpha) = start.alpha {
                 let asked = object.get("alpha").and_then(Value::as_f64);
                 if new || (asked.is_some() && matches!(method, "draw.update" | "draw.ext")) {
                     object.insert("alpha".into(), json!(alpha * asked.unwrap_or(1.0)));
                 }
             }
             // `--prefer`: of its widgets, of an anchor placed by the heat.
-            if let Some(prefer) = &own.given.prefer {
+            if let Some(prefer) = &start.prefer {
                 if method == "widget.show" {
                     object.insert("prefer".into(), json!(prefer));
                 }
@@ -252,7 +237,7 @@ impl Driver {
                 }
             }
             // `--border`: of its widgets.
-            if let Some(border) = &own.given.border {
+            if let Some(border) = &start.border {
                 let declared = method == "widget.declare" && object.contains_key("border");
                 if method == "widget.show" || declared {
                     object.insert("border".into(), json!(border));
@@ -263,7 +248,7 @@ impl Driver {
         if let Some(border) = object.get_mut("border").filter(|b| reserved(b)) {
             *border = json!("plain");
         }
-        if !own.store
+        if !start.store
             && matches!(
                 method,
                 "draw.put" | "draw.ext" | "draw.update" | "widget.show"
@@ -295,7 +280,7 @@ impl Driver {
             }
         }
         // Its surface: clipped, never refused, nothing told.
-        if own.surface.is_some()
+        if start.surface.is_some()
             && let Some(frame) = own.clip(method, &Value::Object(object.clone()))
         {
             object.insert("frame".into(), json!(frame));
@@ -303,68 +288,20 @@ impl Driver {
         Ok(())
     }
 
-    /// The limits of a store app: sprites, widgets, topics.
-    pub(super) fn own_limits(
-        &self,
+    /// After the request: the lists cut to its own; the sprites it
+    /// drew noted. `cut`: its degree, words and hand when its answers
+    /// are cut.
+    pub fn answer(
+        &mut self,
         conn: ConnId,
         own: &Own,
         method: &str,
-        params: &Value,
-        engine: &mut dyn Engine,
-        now: Duration,
-    ) -> Result<(), RpcError> {
-        if !own.store {
-            return Ok(());
-        }
-        match method {
-            "draw.put" | "draw.ext" if params.get("id").is_none() => {
-                let sprites: usize = own.conns.iter().map(|c| engine.owned(*c).sprites).sum();
-                if sprites >= MAX_SPRITES {
-                    return Err(limit(method, "sprites", MAX_SPRITES));
-                }
-            }
-            "widget.show" => {
-                let tag = params.get("tag");
-                let widgets = engine.snapshot("widgets", now);
-                let mine = |w: &&Value| {
-                    let owner = w.get("owner").and_then(Value::as_u64);
-                    owner.is_some_and(|o| own.conns.contains(&ConnId(o)))
-                };
-                let mine: Vec<&Value> = widgets.iter().filter(mine).collect();
-                let again = mine.iter().any(|w| w.get("tag") == tag);
-                if !again && mine.len() >= MAX_WIDGETS {
-                    return Err(limit(method, "widgets", MAX_WIDGETS));
-                }
-            }
-            "subscribe" => {
-                let of = |c: &ConnId| self.conns.get(c).map(|c| &c.topics);
-                let held: usize = own.conns.iter().filter_map(of).map(|t| t.len()).sum();
-                let asked = params.get("topics").and_then(Value::as_array);
-                let asked = asked.into_iter().flatten().filter_map(Value::as_str);
-                let mut new: Vec<&str> = asked
-                    .filter(|t| !of(&conn).is_some_and(|have| have.contains(*t)))
-                    .collect();
-                new.sort_unstable();
-                new.dedup();
-                if held + new.len() > MAX_TOPICS {
-                    return Err(limit(method, "subscriptions", MAX_TOPICS));
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// After the request: the lists cut to its own; the sprites it
-    /// drew noted.
-    pub(super) fn own_answer(&mut self, conn: ConnId, own: &Own, method: &str, answer: &mut Value) {
-        let mine = |item: &Value| {
-            let owner = item.get("owner").and_then(Value::as_u64);
-            owner.is_some_and(|o| own.conns.contains(&ConnId(o)))
-        };
+        answer: &mut Value,
+        cut: Option<(Degree, &[String], &Hand)>,
+    ) {
         let (member, keep): (&str, &dyn Fn(&Value) -> bool) = match method {
-            "draw.list" => ("sprites", &mine),
-            "widget.list" => ("widgets", &mine),
+            "draw.list" => ("sprites", &|item| own.mine(item)),
+            "widget.list" => ("widgets", &|item| own.mine(item)),
             "app.list" => ("apps", &|a: &Value| a["id"].as_u64() == Some(own.app)),
             "draw.put" | "draw.ext" => {
                 if let Some(id) = answer.get("id").and_then(Value::as_u64) {
@@ -387,162 +324,183 @@ impl Driver {
             }
             if method == "draw.list" && own.widget_cells() {
                 // Its bare sprites alone: its widgets are `widget.list`'s.
-                items.retain(|item| item["frame"] == json!(crate::rpc::NOWHERE));
+                items.retain(|item| item["frame"] == json!(ptyrc_core::NOWHERE));
             }
             if method == "draw.list" {
-                let cut = self.cut_of(conn);
-                let cut = cut.as_ref().map(|(d, w, h)| (*d, w.as_slice(), h));
-                let surface = own.store.then(|| own.frame().unwrap_or(0));
-                items
-                    .iter_mut()
-                    .for_each(|item| landing(item, cut, surface));
+                let surface = own.start.store.then(|| own.frame().unwrap_or(0));
+                for item in items.iter_mut() {
+                    lower::landing(item, cut, surface);
+                }
             }
         }
     }
+
+    /// A report of the host mouse on a sprite (`mouse`, `hover`), or of
+    /// a leave (no `owner`), to `conn` of a narrowed app. `None`: not
+    /// narrowed, the driver's rule.
+    pub fn hit(
+        &mut self,
+        who: &Who,
+        conn: ConnId,
+        topic: &str,
+        data: &Value,
+        lx: &Lx,
+    ) -> Option<Hit> {
+        let app = who.app(conn)?;
+        let held = lx.identity(app).map(|(_, held)| held);
+        if held.is_some_and(|held| !held.narrowed()) {
+            return None;
+        }
+        let also = topic == "hover" && self.hovered.contains(&conn);
+        let (hears, takes) = match held {
+            None => (false, false),
+            Some(held) => pointer_heard(held, &lx.conns_of(app), topic, data),
+        };
+        let mut bare = data.clone();
+        if let Some(object) = bare.as_object_mut() {
+            HIT.iter().for_each(|m| drop(object.remove(*m)));
+        }
+        let told = (hears || also)
+            .then(|| match Own::of(who, conn, lx) {
+                Some(own) => {
+                    let widget = data.get("widget") == Some(&Value::Bool(true));
+                    let ours = widget && own.mine(data);
+                    pointer_told(&own, &bare, ours, lx)
+                }
+                None => Some(bare),
+            })
+            .flatten();
+        if topic == "hover" {
+            match told.is_some() {
+                true => self.hovered.insert(conn),
+                false => self.hovered.remove(&conn),
+            };
+        }
+        let takes = told.is_some() && hears && takes;
+        Some(Hit { told, takes })
+    }
+}
+
+/// A `widgets` event to a narrowed app: its own widget alone, `frame` 0
+/// below `layout`, as `move` and `frame.get` tell it; of `surface =
+/// "widget"`, in its own cells. `None`: not told.
+pub(super) fn widget_to(own: &Own, data: &Value) -> Option<Value> {
+    own.mine(data).then(|| {
+        let mut told = data.clone();
+        told_widget(own, &mut told);
+        told
+    })
 }
 
 /// A widget info of its own, as told to it: below `layout`, `frame` 0;
 /// of `surface = "widget"`, in its own cells (`lower::own_widget`).
-pub(super) fn told_widget(own: &Own, info: &mut Value) {
+fn told_widget(own: &Own, info: &mut Value) {
     if own.degree < Degree::Layout && !info["frame"].is_null() {
         info["frame"] = json!(0);
     }
     if own.widget_cells() {
-        ptyrc_rules::lower::own_widget(info);
+        lower::own_widget(info);
     }
 }
 
-/// Of an app's own sprite in `draw.list`: where its anchor landed,
-/// told at the degree that would have told it (`lower::landing`).
-pub(super) fn landing(
-    item: &mut Value,
-    cut: Option<(Degree, &[String], &grants::Hand)>,
-    surface: Option<u32>,
-) {
-    ptyrc_rules::lower::landing(item, cut, surface);
+/// The limits of a store app: sprites, widgets, topics.
+pub(super) fn limits(
+    conn: ConnId,
+    own: &Own,
+    method: &str,
+    params: &Value,
+    lx: &mut Lx,
+) -> Result<(), RpcError> {
+    if !own.start.store {
+        return Ok(());
+    }
+    match method {
+        "draw.put" | "draw.ext" if params.get("id").is_none() => {
+            let sprites: usize = own.conns.iter().map(|c| lx.owned(*c).sprites).sum();
+            if sprites >= MAX_SPRITES {
+                return Err(limit(method, "sprites", MAX_SPRITES));
+            }
+        }
+        "widget.show" => {
+            let tag = params.get("tag");
+            let widgets = lx.call(conn, "widget.list", json!({}));
+            let widgets = widgets.as_ref().ok().and_then(|w| w["widgets"].as_array());
+            let mine: Vec<&Value> = (widgets.into_iter().flatten())
+                .filter(|w| own.mine(w))
+                .collect();
+            let again = mine.iter().any(|w| w.get("tag") == tag);
+            if !again && mine.len() >= MAX_WIDGETS {
+                return Err(limit(method, "widgets", MAX_WIDGETS));
+            }
+        }
+        "subscribe" => {
+            let held: usize = own.conns.iter().map(|c| lx.topics_of(*c).len()).sum();
+            let have = lx.topics_of(conn);
+            let asked = params.get("topics").and_then(Value::as_array);
+            let asked = asked.into_iter().flatten().filter_map(Value::as_str);
+            let mut new: Vec<&str> = asked.filter(|t| !have.iter().any(|h| h == t)).collect();
+            new.sort_unstable();
+            new.dedup();
+            if held + new.len() > MAX_TOPICS {
+                return Err(limit(method, "subscriptions", MAX_TOPICS));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Members of a report on a sprite for the driver alone.
 const HIT: [&str; 3] = ["owner", "widget", "layer"];
 
-impl Driver {
-    /// A report of the host mouse on a sprite (`mouse`, `hover`) to
-    /// `conn`: heard, and taken from the program. On its own widget or
-    /// its own sprite in front of the text: by default. Else `pointer`
-    /// (`hover`) or `clicks` (`mouse`) to hear it; `clicks-grab`
-    /// besides to take it.
-    fn pointer_heard(&self, conn: ConnId, topic: &str, data: &Value) -> (bool, bool) {
-        let Some(id) = self.conns.get(&conn).and_then(|c| c.app) else {
-            return (true, true);
-        };
-        let Some(app) = self.apps.as_ref().and_then(|apps| apps.get(id)) else {
-            return (false, false);
-        };
-        if !app.grants.narrowed() {
-            return (true, true);
-        }
-        let owner = data.get("owner").and_then(Value::as_u64);
-        let own = owner.is_some_and(|o| app.conns.contains(&ConnId(o)));
-        let widget = data.get("widget") == Some(&Value::Bool(true));
-        let front = data
-            .get("layer")
-            .and_then(Value::as_i64)
-            .is_some_and(|l| l > 0);
-        if own && (widget || front) {
-            return (true, true);
-        }
-        let needs = match topic {
-            "hover" => Permission::Pointer,
-            _ => Permission::Clicks,
-        };
-        let heard = app.grants.holds(needs);
-        (heard, heard && app.grants.holds(Permission::ClicksGrab))
+/// Heard, and taken from the program. On its own widget or its own
+/// sprite in front of the text: by default. Else `pointer` (`hover`) or
+/// `clicks` (`mouse`) to hear it; `clicks-grab` besides to take it.
+fn pointer_heard(
+    held: &ptyrc_rules::grants::Grants,
+    conns: &[ConnId],
+    topic: &str,
+    data: &Value,
+) -> (bool, bool) {
+    let owner = data.get("owner").and_then(Value::as_u64);
+    let own = owner.is_some_and(|o| conns.contains(&ConnId(o)));
+    let widget = data.get("widget") == Some(&Value::Bool(true));
+    let front = (data.get("layer").and_then(Value::as_i64)).is_some_and(|l| l > 0);
+    if own && (widget || front) {
+        return (true, true);
     }
+    let needs = match topic {
+        "hover" => Permission::Pointer,
+        _ => Permission::Clicks,
+    };
+    let heard = held.holds(needs);
+    (heard, heard && held.holds(Permission::ClicksGrab))
+}
 
-    /// A report of the pointer to an app, as told to it: below `shape`,
-    /// in its cells (`lower::unscrolled`; below `layout`,
-    /// `lower::on_surface`; of `surface = "widget"`, `lower::in_widget`,
-    /// on its widget or elsewhere). `own`: the report names a widget of
-    /// its own. `None`: not told (of `surface = "widget"`, no widget
-    /// placed).
-    fn pointer_told(
-        &self,
-        conn: ConnId,
-        data: &Value,
-        own: bool,
-        engine: &dyn Engine,
-    ) -> Option<Value> {
-        let Some(app) = self.own(conn).filter(|app| app.degree < Degree::Shape) else {
-            return Some(data.clone());
-        };
-        let mut told = data.clone();
-        if app.widget_cells() {
-            let placed: Vec<(u64, [i64; 2])> = (engine.placed_widgets().into_iter())
-                .filter(|(owner, ..)| app.conns.contains(&ConnId(*owner)))
-                .map(|(_, sprite, corner)| (sprite, corner))
-                .collect();
-            return ptyrc_rules::lower::in_widget(&mut told, own, &placed).then_some(told);
-        }
-        let origin = |f: u64| Some(engine.view_of(u32::try_from(f).ok()?)?.1);
-        ptyrc_rules::lower::unscrolled(&mut told, &origin);
-        if app.degree < Degree::Layout {
-            let view = app.read().and_then(|frame| engine.view_of(frame));
-            ptyrc_rules::lower::on_surface(&mut told, view.map_or([0, 0], |(at, _)| at));
-        }
-        Some(told)
+/// A report of the pointer to an app, as told to it: below `shape`, in
+/// its cells (`lower::unscrolled`; below `layout`, `lower::on_surface`;
+/// of `surface = "widget"`, `lower::in_widget`, on its widget or
+/// elsewhere). `ours`: the report names a widget of its own. `None`:
+/// not told (of `surface = "widget"`, no widget placed).
+fn pointer_told(own: &Own, data: &Value, ours: bool, lx: &Lx) -> Option<Value> {
+    if own.degree >= Degree::Shape {
+        return Some(data.clone());
     }
-
-    /// `topic` of a report on a sprite, or of a leave (no `owner`), to
-    /// each listener that hears it; `also`: listeners that hear it
-    /// whatever it is. True: taken from the program. The listeners told
-    /// a `hover` are kept, for the leave.
-    pub(super) fn emit_pointer(
-        &mut self,
-        topic: &str,
-        data: Value,
-        also: &BTreeSet<ConnId>,
-        engine: &mut dyn Engine,
-    ) -> bool {
-        let mut bare = data.clone();
-        if let Some(object) = bare.as_object_mut() {
-            HIT.iter().for_each(|m| drop(object.remove(*m)));
-        }
-        let widget = data.get("widget") == Some(&Value::Bool(true));
-        let owner = data.get("owner").and_then(Value::as_u64);
-        let listeners: Vec<ConnId> = (self.conns.iter())
-            .filter(|(_, c)| c.topics.contains(topic) && !c.paused)
-            .map(|(id, _)| *id)
+    let mut told = data.clone();
+    if own.widget_cells() {
+        let placed: Vec<(u64, [i64; 2])> = (lx.placed_widgets().into_iter())
+            .filter(|(owner, ..)| own.conns.contains(&ConnId(*owner)))
+            .map(|(_, sprite, corner)| (sprite, corner))
             .collect();
-        let mut taken = false;
-        let mut heard = BTreeSet::new();
-        for id in listeners {
-            let hit = lhook!(self, engine, |layer, lx| layer.on_hit(id, topic, &data, lx));
-            if let Some(Some(hit)) = hit {
-                taken |= hit.takes;
-                if let Some(told) = hit.told {
-                    heard.insert(id);
-                    self.tell(id, topic, told, How::Topic, engine);
-                }
-                continue;
-            }
-            let (hears, takes) = self.pointer_heard(id, topic, &data);
-            if !hears && !also.contains(&id) {
-                continue;
-            }
-            let own = (owner.zip(self.own(id)))
-                .is_some_and(|(o, app)| widget && app.conns.contains(&ConnId(o)));
-            let Some(told) = self.pointer_told(id, &bare, own, engine) else {
-                continue;
-            };
-            heard.insert(id);
-            taken |= hears && takes;
-            self.tell(id, topic, told, How::Topic, engine);
-        }
-        if topic == "hover" {
-            self.hover_heard = heard;
-        }
-        taken
+        return lower::in_widget(&mut told, ours, &placed).then_some(told);
     }
+    let origin = |f: u64| Some(lx.view_of(u32::try_from(f).ok()?)?.1);
+    lower::unscrolled(&mut told, &origin);
+    if own.degree < Degree::Layout {
+        let view = own.read().and_then(|frame| lx.view_of(frame));
+        lower::on_surface(&mut told, view.map_or([0, 0], |(at, _)| at));
+    }
+    Some(told)
 }
 
 #[cfg(test)]
@@ -562,19 +520,19 @@ mod tests {
 
     #[test]
     fn where_an_anchor_landed_is_told_at_its_degree() {
-        let nowhere = crate::rpc::NOWHERE;
+        let nowhere = ptyrc_core::NOWHERE;
         let sprite = |anchor: Value| {
             json!({"anchor": anchor, "screen": [3, 4], "visible": true, "covered": 0.5,
                    "frame": nowhere})
         };
-        let hand = grants::Hand {
+        let hand = Hand {
             words: vec!["Rose".into()],
             ..Default::default()
         };
         let words = ["fish".to_string()];
         let told = |anchor: Value, degree: Degree| {
             let mut item = sprite(anchor);
-            landing(&mut item, Some((degree, &words, &hand)), Some(5));
+            lower::landing(&mut item, Some((degree, &words, &hand)), Some(5));
             (item["screen"] != Value::Null, item["frame"].clone())
         };
         let text = |t: &str| json!({"text": t});
@@ -591,7 +549,7 @@ mod tests {
         assert_eq!(told(json!({"at": [1, 1]}), Degree::None), (true, json!(0)));
         // The whole screen held: all told; `NOWHERE` is still its frame.
         let mut item = sprite(text("cat"));
-        landing(&mut item, None, Some(5));
+        lower::landing(&mut item, None, Some(5));
         assert_eq!(
             (item["visible"].clone(), item["frame"].clone()),
             (json!(true), json!(5))
