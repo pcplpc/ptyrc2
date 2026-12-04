@@ -22,13 +22,17 @@ impl PaneView<'_> {
     /// Text of a row of the pane (`row` relative to `rect`), spacers
     /// skipped.
     pub fn row_text(&self, row: u16) -> String {
-        let y = self.rect.y + row;
-        (self.rect.x..self.rect.right())
-            .map(|x| self.grid.cell(x, y))
-            .filter(|c| c.width != 0)
-            .map(|c| c.text.as_str())
-            .collect()
+        row_text(self.grid, self.rect, self.rect.y + row)
     }
+}
+
+/// Text of screen row `y` over the columns of `rect`, spacers skipped.
+pub fn row_text(grid: &Grid, rect: Rect, y: u16) -> String {
+    (rect.x..rect.right())
+        .map(|x| grid.cell(x, y))
+        .filter(|c| c.width != 0)
+        .map(|c| c.text.as_str())
+        .collect()
 }
 
 /// Static margins inside a pane: rows and columns that do not scroll.
