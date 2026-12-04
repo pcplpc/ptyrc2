@@ -4,7 +4,7 @@
 //! argument. The same module,
 //! options and seed give the same report.
 
-use crate::assets::Assets;
+use crate::assets::{Assets, base64_decode as base64, base64_encode};
 use crate::core::{CallError, Host, Limits};
 use crate::error::Error;
 use crate::grants::{self, Degree, Gate, Grants, Why};
@@ -177,26 +177,6 @@ pub fn key_bytes(key: &str) -> Option<Vec<u8>> {
 pub const KEY_NAMES: &str = "a character, ctrl+A..ctrl+Z, enter, tab, esc, space, backspace, \
     up, down, left, right, home, end, insert, delete, pageup, pagedown";
 
-fn base64_encode(bytes: &[u8]) -> String {
-    const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            *chunk.get(1).unwrap_or(&0),
-            *chunk.get(2).unwrap_or(&0),
-        ];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for i in 0..4 {
-            match i <= chunk.len() {
-                true => out.push(B64[(n >> (18 - 6 * i)) as usize & 63] as char),
-                false => out.push('='),
-            }
-        }
-    }
-    out
-}
-
 /// The state of `random` for `seed`: each seed its own (splitmix64).
 pub(crate) fn mix(seed: u64) -> u64 {
     let mut z = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -225,28 +205,6 @@ fn size_of(v: &Value) -> Option<(u16, u16)> {
     let a = v.as_array().filter(|a| a.len() == 2)?;
     let n = |i: usize| a[i].as_u64().filter(|n| (1..=4096).contains(n));
     Some((n(0)? as u16, n(1)? as u16))
-}
-
-fn base64(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut acc, mut bits) = (0u32, 0);
-    for b in text.bytes().filter(|b| *b != b'=') {
-        let v = match b {
-            b'A'..=b'Z' => b - b'A',
-            b'a'..=b'z' => b - b'a' + 26,
-            b'0'..=b'9' => b - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        acc = (acc << 6) | u32::from(v);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-        }
-    }
-    Some(out)
 }
 
 impl Tape {
