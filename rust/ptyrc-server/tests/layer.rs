@@ -18,6 +18,7 @@ const WAIT: Duration = Duration::from_secs(20);
 
 /// A client of a session run on its own thread.
 struct Session {
+    path: std::path::PathBuf,
     thread: Option<JoinHandle<Result<ptyrc_server::Exit, RunError>>>,
     reader: BufReader<UnixStream>,
     writer: UnixStream,
@@ -56,6 +57,7 @@ impl Session {
         };
         stream.set_read_timeout(Some(WAIT)).unwrap();
         let mut session = Session {
+            path,
             thread: Some(thread),
             reader: BufReader::new(stream.try_clone().unwrap()),
             writer: stream,
@@ -68,6 +70,16 @@ impl Session {
         assert_eq!(hello["event"], "hello", "{hello}");
         session.hello = hello["data"].clone();
         session
+    }
+
+    /// A new connection in place of this one.
+    fn reconnect(&mut self) {
+        let stream = session::connect(&self.path).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        self.reader = BufReader::new(stream.try_clone().unwrap());
+        self.writer = stream;
+        let hello = self.line();
+        assert_eq!(hello["event"], "hello", "{hello}");
     }
 
     fn line(&mut self) -> Value {
@@ -404,5 +416,42 @@ fn a_layer_woken_by_its_deadline() {
     let mut s = Session::start(|| Box::<Wake>::default());
     let event = s.line();
     assert_eq!(event, json!({"event": "toy", "data": {"woken": true}}));
+    s.end();
+}
+
+/// `toy.auth`: the table's token check; a token not known closes the
+/// connection once the answer is written.
+struct Bind;
+
+impl Layer for Bind {
+    fn name(&self) -> &'static str {
+        "bind"
+    }
+    fn before(&mut self, req: &mut Req, lx: &mut Lx) -> Before {
+        if req.method != "toy.auth" {
+            return Before::Pass;
+        }
+        let token = req.params["token"].as_str().unwrap_or("");
+        match lx.auth(req.conn, token) {
+            Some(app) => Before::Answer(Ok(json!({"app": app}))),
+            None => {
+                // The test's own process is no app of the table.
+                assert!(lx.app_of(req.conn).is_none());
+                assert!(lx.identity(u64::MAX).is_none());
+                lx.close(req.conn);
+                Before::Answer(Err(RpcError::new(ErrorCode::Denied, "not known")))
+            }
+        }
+    }
+}
+
+#[test]
+fn a_layer_that_binds() {
+    let mut s = Session::start(|| Box::new(Bind));
+    let refused = s.call("toy.auth", json!({"token": "nothing"}));
+    assert_eq!(error_code(&refused), "denied", "{refused}");
+    let mut rest = String::new();
+    assert_eq!(s.reader.read_line(&mut rest).unwrap(), 0, "{rest:?}");
+    s.reconnect();
     s.end();
 }

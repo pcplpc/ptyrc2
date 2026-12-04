@@ -6,6 +6,7 @@ use super::Driver;
 use crate::engine::{ConnId, Engine, Modal, Token};
 use crate::grab;
 use crate::grants::Identity;
+use crate::layer::AppChange;
 use crate::permissions::{self, Declared, Entry};
 use crate::popup::{Ask, MIN_SIZE, Outcome};
 use ptyrc_proto::{ErrorCode, RpcError};
@@ -372,6 +373,11 @@ impl Driver {
                         // The one function that sets what an app holds.
                         let grants = permissions::resolve(&declared, Some(&entry), false).grants;
                         apps.grant(id, Some((declared, grants)));
+                        lhook!(self, engine, |layer, lx| layer.on_app(
+                            id,
+                            AppChange::Changed,
+                            lx
+                        ));
                         // What it hears, and the host mouse, follow.
                         self.refresh_topics();
                         self.sync_host_mouse(engine);

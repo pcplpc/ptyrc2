@@ -3,10 +3,12 @@
 //! makes happen.
 
 use super::{Driver, Effects};
+use crate::confetti::identity::Identity;
 use crate::engine::{ConnId, Ctx, Engine, Owned, SessionInfo};
 use crate::layer::{How, Peer, ReqId};
 use ptyrc_proto::envelope::event;
 use ptyrc_proto::{ErrorCode, RpcError};
+use ptyrc_rules::grants::Grants;
 use serde_json::Value;
 use std::time::Duration;
 
@@ -70,11 +72,29 @@ impl<'a> Lx<'a> {
         }
     }
 
-    /// Close a connection once what is written to it is sent.
+    /// Close a connection once the answer of its request is written.
     pub fn close(&mut self, conn: ConnId) {
+        self.d.closing.push(conn);
+    }
+
+    /// The entry of the table whose token `conn` presents, with an
+    /// identity; `conn` is bound to it in the driver too. Until starts
+    /// move to the layer: the table makes the tokens.
+    pub fn auth(&mut self, conn: ConnId, token: &str) -> Option<u64> {
+        let now = self.d.now();
+        let app = self.d.apps.as_mut()?.auth(conn, token, now)?;
+        let id = app.identity.is_some().then_some(app.id)?;
         if let Some(conn) = self.d.conns.get_mut(&conn) {
-            conn.dead = true;
+            conn.app = Some(id);
         }
+        Some(id)
+    }
+
+    /// Who an entry is and what it holds. Until starts move to the
+    /// layer: the table keeps them.
+    pub fn identity(&self, app: u64) -> Option<(&Identity, &Grants)> {
+        let app = self.d.apps.as_ref()?.get(app)?;
+        Some((app.identity.as_ref()?, &app.grants))
     }
 
     /// The entry of the table a connection belongs to.

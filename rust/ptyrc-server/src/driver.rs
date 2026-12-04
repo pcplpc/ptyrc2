@@ -42,7 +42,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-mod asks;
 mod hostfn;
 
 /// Upper bounds of a burst (design: "Coalescing").
@@ -327,6 +326,8 @@ pub(crate) struct Driver {
     peers: HashMap<ConnId, Peer>,
     /// The topics the layer hears itself.
     listens: HashSet<String>,
+    /// Closed by the layer once their answers are written.
+    closing: Vec<ConnId>,
 }
 
 /// Real time, milliseconds since the epoch.
@@ -558,6 +559,7 @@ macro_rules! lhook {
 }
 
 // After `hook!`: they use it.
+mod asks;
 mod heir;
 mod lx;
 mod nozzle;
@@ -705,6 +707,7 @@ impl Driver {
             asked: HashMap::new(),
             peers: HashMap::new(),
             listens: HashSet::new(),
+            closing: Vec::new(),
         })
     }
 
@@ -792,6 +795,7 @@ impl Driver {
             asked: HashMap::new(),
             peers: HashMap::new(),
             listens: HashSet::new(),
+            closing: Vec::new(),
         })
     }
 
@@ -1819,11 +1823,6 @@ impl Driver {
                     Some(app) => {
                         let app = apps.get(app);
                         conn.paused = app.is_some_and(|app| app.state == State::Paused);
-                        // A child that holds less than `text`: its
-                        // `hello` tells no more, token or not.
-                        if let Some(degree) = app.and_then(|app| app.grants.cut()) {
-                            hello = lower::hello(hello, degree);
-                        }
                     }
                     // A client is entered at its first request.
                     None => conn.peer = peer,
@@ -1878,13 +1877,7 @@ impl Driver {
             }
             match asked {
                 Asked::Done(result) => {
-                    // A token not known: answered, then closed.
-                    let refused = method == "auth"
-                        && matches!(&result, Err(e) if e.code == ErrorCode::Denied);
                     self.respond(id, &request_id, result);
-                    if let Some(conn) = self.conns.get_mut(&id).filter(|_| refused) {
-                        conn.dead = true;
-                    }
                     for (to, topic, data) in std::mem::take(&mut self.after) {
                         self.tell(to, &topic, data, How::Snapshot, engine);
                     }
@@ -2020,14 +2013,6 @@ impl Driver {
             && let Some(peer) = self.conns.get_mut(&conn).and_then(|c| c.peer.take())
         {
             apps.attach(conn, Some(peer), false, self.clock.elapsed());
-        }
-        if method == "auth" {
-            return Some(self.auth(conn, &params, in_batch));
-        }
-        // The check: every request of an app, the calls of a batch one
-        // by one. A connection without a token is the user's.
-        if let Verdict::Denied(why) = self.verdict(conn, method, &params) {
-            return Some(Err(grants::denied(method, why)));
         }
         // Host functions: answered by the driver.
         if hostfn::is_host(method) {
@@ -2233,39 +2218,6 @@ impl Driver {
         }
     }
 
-    /// `auth`: bind the connection to the child whose token it is.
-    fn auth(&mut self, conn: ConnId, params: &Value, in_batch: bool) -> Result<Value, RpcError> {
-        let first = self.conns.get(&conn).is_some_and(|c| !c.asked);
-        if in_batch || !first {
-            return Err(RpcError::new(
-                ErrorCode::BadRequest,
-                "auth: the first request of a connection, or none",
-            ));
-        }
-        let token = params
-            .get("token")
-            .and_then(Value::as_str)
-            .ok_or_else(|| RpcError::bad_params("token: a string"))?;
-        let now = self.now();
-        let app = self
-            .apps
-            .as_mut()
-            .and_then(|apps| apps.auth(conn, token, now));
-        let Some((id, who)) = app.and_then(|a| Some((a.id, a.identity.as_ref()?.key()))) else {
-            return Err(
-                RpcError::new(ErrorCode::Denied, "auth: token not known").with_hint(
-                    "a token is of one app the driver started or enrolled, for its own \
-                     connections ($PTYRC_TOKEN, with $PTYRC_SOCKET); without one a connection \
-                     is the user's",
-                ),
-            );
-        };
-        if let Some(conn) = self.conns.get_mut(&conn) {
-            conn.app = Some(id);
-        }
-        Ok(json!({"app": id, "identity": who}))
-    }
-
     fn session_info(&self, engine: &dyn Engine) -> Value {
         let mut info = self.hello();
         let object = info.as_object_mut().expect("hello is an object");
@@ -2364,24 +2316,6 @@ impl Driver {
                 )),
             );
         }
-        // A topic the app does not hold: subscribed, no event comes
-        // (`ear`, at each event: a grant given later is heard).
-        let cut = self.cut_of(conn);
-        let mut silent = Vec::new();
-        if let Some((who, held)) = self
-            .asker(conn)
-            .map_err(|why| grants::denied("subscribe", why))?
-        {
-            for topic in &topics {
-                match grants::check_topic(who, held, topic) {
-                    Verdict::Allow => {}
-                    Verdict::Lower(_) => silent.push(topic.clone()),
-                    Verdict::Denied(why) => {
-                        return Err(grants::denied(&format!("subscribe: {topic}"), why));
-                    }
-                }
-            }
-        }
         let snapshot = match params.get("snapshot") {
             None => false,
             Some(Value::Bool(snapshot)) => *snapshot,
@@ -2389,19 +2323,15 @@ impl Driver {
         };
         if snapshot {
             // Sent after the answer, to this client only.
-            for topic in topics.iter().filter(|t| !silent.contains(t)) {
+            for topic in &topics {
                 let state = self.topic_state(topic, engine, false);
                 let state = (state.into_iter()).filter_map(|data| match topic == "widgets" {
                     true => self.widget_to(conn, &data).unwrap_or(Some(data)),
                     false => Some(data),
                 });
                 let state: Vec<Value> = state.collect();
-                let state = state.into_iter().map(|data| match &cut {
-                    Some((degree, _, _)) => lower::event(topic, data, *degree),
-                    None => data,
-                });
                 self.after
-                    .extend(state.map(|data| (conn, topic.clone(), data)));
+                    .extend(state.into_iter().map(|data| (conn, topic.clone(), data)));
             }
         }
         if let Some(apps) = self
@@ -2969,22 +2899,12 @@ impl Driver {
                 continue;
             }
             for topic in topics {
-                let ear = (self.conns.get(&id)).map(|c| ear(self.apps.as_ref(), c, &topic));
-                let degree = match ear {
-                    Some(Ear::Whole) => None,
-                    Some(Ear::Cut(degree)) => Some(degree),
-                    Some(Ear::Deaf) | None => continue,
-                };
                 for data in self.topic_state(&topic, engine, true) {
                     let data = match topic == "widgets" {
                         true => self.widget_to(id, &data).unwrap_or(Some(data)),
                         false => Some(data),
                     };
                     let Some(data) = data else { continue };
-                    let data = match degree {
-                        Some(degree) => lower::event(&topic, data, degree),
-                        None => data,
-                    };
                     self.tell(id, &topic, data, How::Resume, engine);
                 }
             }
@@ -3015,7 +2935,7 @@ impl Driver {
             self.stale = true;
             return;
         }
-        // The topics heard: one an app does not hold wakes nothing.
+        // The topics heard: the layer's `hears` decides.
         let apps = self.apps.as_ref();
         let mut heard = HashSet::new();
         let layer = self.layer.as_deref();
@@ -3023,12 +2943,7 @@ impl Driver {
             let topics = conn.topics.iter();
             let mouse = |t: &&String| self.asks_host_mouse(*id, conn, t);
             let hears = |t: &&String| layer.is_none_or(|l| l.hears(*id, t));
-            heard.extend(
-                (topics.filter(|t| ear(apps, conn, t) != Ear::Deaf))
-                    .filter(mouse)
-                    .filter(hears)
-                    .cloned(),
-            );
+            heard.extend(topics.filter(mouse).filter(hears).cloned());
         }
         heard.extend(self.listens.iter().cloned());
         // A surface on a frame, widgets on a pane, follow their pane: the
@@ -3509,8 +3424,7 @@ impl Driver {
                 }
             }
         }
-        let message = event(topic, data.clone());
-        let apps = self.apps.as_ref();
+        let message = event(topic, data);
         let reads = |c: &(&ConnId, &mut Conn)| c.1.topics.contains(topic) && !c.1.paused;
         for (id, conn) in self.conns.iter_mut().filter(reads) {
             match ears.remove(id) {
@@ -3529,18 +3443,17 @@ impl Driver {
                 Some(None) => continue,
                 None => {}
             }
-            match ear(apps, conn, topic) {
-                Ear::Whole => conn.send(&message),
-                Ear::Cut(degree) => {
-                    conn.send(&event(topic, lower::event(topic, data.clone(), degree)))
-                }
-                Ear::Deaf => {}
-            }
+            conn.send(&message);
         }
     }
 
     /// Close the connections marked dead.
     fn reap_conns(&mut self, engine: &mut dyn Engine) {
+        for id in std::mem::take(&mut self.closing) {
+            if let Some(conn) = self.conns.get_mut(&id) {
+                conn.dead = true;
+            }
+        }
         let dead: Vec<ConnId> = self
             .conns
             .iter()
@@ -3611,31 +3524,6 @@ impl Driver {
         let _ = fs::remove_file(&self.info.socket);
         crate::host::restore();
         status
-    }
-}
-
-/// What a connection is told of a topic it subscribed to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ear {
-    /// Its app does not hold the topic, or left the table.
-    Deaf,
-    Whole,
-    /// Its app holds less than `text`: the data cut to the degree.
-    Cut(Degree),
-}
-
-/// Asked at each event: a change of the grants holds from the next.
-fn ear(apps: Option<&Apps>, conn: &Conn, topic: &str) -> Ear {
-    let Some(id) = conn.app else {
-        return Ear::Whole;
-    };
-    let app = apps.and_then(|apps| apps.get(id));
-    let Some((who, held)) = app.and_then(|a| Some((a.identity.as_ref()?, &a.grants))) else {
-        return Ear::Deaf;
-    };
-    match grants::check_topic(who, held, topic) {
-        Verdict::Allow => held.cut().map_or(Ear::Whole, Ear::Cut),
-        _ => Ear::Deaf,
     }
 }
 

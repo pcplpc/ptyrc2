@@ -6,6 +6,7 @@
 //! methods answer is the `Engine`'s business.
 
 mod apps;
+pub mod confetti;
 mod conn;
 pub mod driver;
 pub mod engine;

@@ -523,7 +523,7 @@ fn verb_run(args: Run) -> Result<ExitCode, Fail> {
     let exit = ptyrc_server::run(
         config,
         plugins::engine(args.transparent, !args.no_presets),
-        None,
+        Some(ptyrc_server::confetti::layer()),
     )?;
     Ok(ExitCode::from(exit.status.clamp(0, 255) as u8))
 }
