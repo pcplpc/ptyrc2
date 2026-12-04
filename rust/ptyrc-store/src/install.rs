@@ -10,10 +10,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorKind, Result};
 use crate::git::is_oid;
+use crate::manifest::{Manifest, limit_permission};
 use crate::origin::Origin;
 use crate::registry::Tier;
-use crate::shipped::Shipped;
 use crate::tree::{Checked, Tree};
+
+/// The apps the installer installs, from their trees, under the store's
+/// origin, their permissions answered yes.
+pub const PREINSTALLED: [&str; 12] = [
+    "ask", "cat", "confetti", "fishes", "flock", "life", "note", "rain", "sand", "stars", "train",
+    "window",
+];
 
 /// The base directories; each path below appends `ptyrc/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,8 +29,6 @@ pub struct Dirs {
     pub state: PathBuf,
     pub cache: PathBuf,
     pub config: PathBuf,
-    /// The shipped trees ([`crate::shipped::root`]); none: no shipped app.
-    pub shipped: Option<PathBuf>,
 }
 
 impl Dirs {
@@ -47,24 +52,21 @@ impl Dirs {
                 .with_hint("set HOME")
             })
         };
-        let data = pick("XDG_DATA_HOME", ".local/share")?;
         Ok(Dirs {
-            shipped: crate::shipped::root(&data),
-            data,
+            data: pick("XDG_DATA_HOME", ".local/share")?,
             state: pick("XDG_STATE_HOME", ".local/state")?,
             cache: pick("XDG_CACHE_HOME", ".cache")?,
             config: pick("XDG_CONFIG_HOME", ".config")?,
         })
     }
 
-    /// All under one root: `root/{data,state,cache,config,shipped}`.
+    /// All under one root: `root/{data,state,cache,config}`.
     pub fn under(root: &Path) -> Dirs {
         Dirs {
             data: root.join("data"),
             state: root.join("state"),
             cache: root.join("cache"),
             config: root.join("config"),
-            shipped: Some(root.join("shipped")),
         }
     }
 
@@ -466,50 +468,10 @@ pub fn prune(dirs: &Dirs, origin: &Origin) -> Result<Vec<String>> {
     Ok(removed)
 }
 
-/// Every installed app, sorted by origin, then the shipped ones
-/// ([`crate::shipped`]) whose manifest reads.
-pub fn all(dirs: &Dirs) -> Result<Vec<Installed>> {
-    let mut apps = list(dirs)?;
-    let shipped = crate::shipped::list(dirs).into_iter().flatten();
-    apps.extend(shipped.map(|s| s.installed()));
-    Ok(apps)
-}
-
-/// An installed app ([`Lock::resolve`]) or a shipped one: `ptyrc/NAME`,
-/// or its id when no installed app has it (an installed app hides a
-/// shipped one of its id, which then goes by its origin).
-pub fn resolve(dirs: &Dirs, name: &str) -> Result<(Installed, Option<Shipped>)> {
-    if crate::shipped::name_of(name).is_some() {
-        let s = crate::shipped::get(dirs, name).ok_or_else(|| {
-            Error::new(
-                ErrorKind::Install,
-                format!("{name}: not shipped with this ptyrc"),
-            )
-            .with_hint("ptyrc store ls")
-        })??;
-        return Ok((s.installed(), Some(s)));
-    }
-    match Lock::load(dirs)?.resolve(name) {
-        Ok(e) => Ok((e.clone(), None)),
-        Err(e) => match crate::shipped::get(dirs, name) {
-            Some(s) => {
-                let s = s?;
-                Ok((s.installed(), Some(s)))
-            }
-            None => Err(e),
-        },
-    }
-}
-
-/// The tree of an installed or shipped app, by origin or `id`
-/// ([`resolve`]): what `ptyrc app ID|ORIGIN` starts. A shipped Rust app:
-/// [`Shipped::tree`].
+/// The tree of an installed app, by origin or `id`
+/// ([`Lock::resolve`]): what `ptyrc app ID|ORIGIN` starts.
 pub fn locate(dirs: &Dirs, name: &str) -> Result<(Installed, PathBuf)> {
-    let (entry, shipped) = resolve(dirs, name)?;
-    if let Some(s) = shipped {
-        let dir = s.tree(dirs)?;
-        return Ok((entry, dir));
-    }
+    let entry = Lock::load(dirs)?.resolve(name)?.clone();
     let origin = Origin::parse(&entry.origin)?;
     let dir = dirs.tree(&origin, &entry.commit);
     if !dir.is_dir() {
@@ -566,36 +528,33 @@ pub fn purge_storage(dirs: &Dirs, origin: &Origin) -> Result<bool> {
     }
 }
 
-/// Removes the answers of `origin` from [`Dirs::permissions`]: the
-/// table `[app."<id>"]`, [`Origin::id`] being the key the driver writes
-/// (`Identity::key`). The other lines are kept as they are. False when
-/// there was none.
-pub fn purge_grants(dirs: &Dirs, origin: &Origin) -> Result<bool> {
+/// [`Dirs::permissions`] as text and as a table; absent: empty.
+fn read_answers(dirs: &Dirs) -> Result<(String, toml::Table)> {
     let p = dirs.permissions();
     let src = match std::fs::read_to_string(&p) {
         Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
         Err(e) => return Err(Error::io(p.display(), e)),
     };
-    let table: toml::Table = src.parse().map_err(|e: toml::de::Error| {
+    let table = src.parse().map_err(|e: toml::de::Error| {
         Error::new(
             ErrorKind::Install,
             format!("{}: {}", p.display(), e.message()),
         )
         .with_hint("written by ptyrc alone; fix or remove it")
     })?;
-    let id = origin.id();
-    let apps = table.get("app").and_then(toml::Value::as_table);
-    if !apps.is_some_and(|apps| apps.contains_key(&id)) {
-        return Ok(false);
-    }
+    Ok((src, table))
+}
+
+/// `src` without the table `[app."<id>"]`; the other lines as they are.
+fn without(src: &str, id: &str) -> String {
     // A header names the table of `id` when it parses to it alone.
     let names_it = |line: &str| {
         let header: Option<toml::Table> = format!("{line}\n").parse().ok();
         let app = header
             .as_ref()
             .and_then(|h| h.get("app")?.as_table().cloned());
-        app.is_some_and(|app| app.len() == 1 && app.contains_key(&id))
+        app.is_some_and(|app| app.len() == 1 && app.contains_key(id))
     };
     let mut text = String::new();
     let mut inside = false;
@@ -608,6 +567,78 @@ pub fn purge_grants(dirs: &Dirs, origin: &Origin) -> Result<bool> {
             text.push('\n');
         }
     }
-    write_private(&p, text.as_bytes())?;
+    text
+}
+
+/// Removes the answers of `origin` from [`Dirs::permissions`]: the
+/// table `[app."<id>"]`, [`Origin::id`] being the key the driver writes
+/// (`Identity::key`). The other lines are kept as they are. False when
+/// there was none.
+pub fn purge_grants(dirs: &Dirs, origin: &Origin) -> Result<bool> {
+    let (src, table) = read_answers(dirs)?;
+    let id = origin.id();
+    let apps = table.get("app").and_then(toml::Value::as_table);
+    if !apps.is_some_and(|apps| apps.contains_key(&id)) {
+        return Ok(false);
+    }
+    write_private(&dirs.permissions(), without(&src, &id).as_bytes())?;
     Ok(true)
+}
+
+/// The permissions `manifest` declares: each of `[permissions]`, and of
+/// `[limits]` the permission each limit is asked as; sorted, once each.
+pub fn declared(manifest: &Manifest) -> Vec<String> {
+    let names = (manifest.permissions.iter()).map(|p| p.name.clone());
+    let limits = (manifest.limits.iter()).map(|l| limit_permission(&l.name).to_string());
+    let mut all: Vec<String> = names.chain(limits).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// Answers yes, in [`Dirs::permissions`], each permission `manifest`
+/// declares that `origin` has no answer for; a no is kept. The table of
+/// `origin` is written again, in the form the driver reads (`allow` and
+/// `deny` on a line each); the other lines are kept. Returns the
+/// permissions answered now.
+pub fn answer(dirs: &Dirs, origin: &Origin, manifest: &Manifest) -> Result<Vec<String>> {
+    let (src, table) = read_answers(dirs)?;
+    let id = origin.id();
+    let old = table
+        .get("app")
+        .and_then(|a| a.get(&id))
+        .and_then(toml::Value::as_table);
+    let list = |key: &str| -> Vec<String> {
+        let values = old.and_then(|t| t.get(key)).and_then(toml::Value::as_array);
+        (values.into_iter().flatten())
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect()
+    };
+    let (mut allow, deny) = (list("allow"), list("deny"));
+    let new: Vec<String> = (declared(manifest).into_iter())
+        .filter(|p| !allow.contains(p) && !deny.contains(p))
+        .collect();
+    if new.is_empty() {
+        return Ok(new);
+    }
+    allow.extend(new.iter().cloned());
+    allow.sort();
+    let strings = |v: &[String]| {
+        let quoted: Vec<String> = (v.iter())
+            .map(|s| toml::Value::String(s.clone()).to_string())
+            .collect();
+        format!("[{}]", quoted.join(", "))
+    };
+    let mut text = match src.is_empty() {
+        true => "# Written by the ptyrc driver: the answers of each app.\n".to_string(),
+        false => without(&src, &id),
+    };
+    text.push_str(&format!(
+        "\n[app.{}]\nallow = {}\ndeny = {}\n",
+        toml::Value::String(id),
+        strings(&allow),
+        strings(&deny)
+    ));
+    write_private(&dirs.permissions(), text.as_bytes())?;
+    Ok(new)
 }

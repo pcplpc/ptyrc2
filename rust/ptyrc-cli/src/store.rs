@@ -46,6 +46,22 @@ pub enum Store {
     #[command(subcommand)]
     #[command(after_help = "Without a store.toml: the public one, store.ptyrc.top.")]
     Registry(RegistryVerb),
+    /// The installer's: install apps from their trees, answer their permissions
+    #[command(hide = true)]
+    Preinstall(Preinstall),
+}
+
+#[derive(Args)]
+#[command(after_help = "\
+Each tree packed as `ptyrc dev push` packs it, and installed from that
+archive under the origin HOST/ID of the first registry server: its
+revision the archive's sha256, its tier the registry's word when its copy
+lists that revision, else untested. Every permission it declares is
+answered yes, but those answered already. No network.")]
+pub struct Preinstall {
+    /// The app trees
+    #[arg(value_name = "DIR", required = true)]
+    dirs: Vec<std::path::PathBuf>,
 }
 
 #[derive(Args)]
@@ -150,6 +166,7 @@ pub fn store(common: &Common, verb: Store) -> Result<ExitCode, Fail> {
         Store::Search { word } => search(&dirs, &word, common.json),
         Store::Sync => sync_verb(&dirs),
         Store::Registry(v) => registry_verb(&dirs, v),
+        Store::Preinstall(args) => preinstall(&dirs, args),
     }
 }
 
@@ -529,14 +546,14 @@ fn said(e: &Installed) -> String {
     )
 }
 
-/// `NAME[@REV]`: no `/`, no `:`, not a path, not a shipped app's name.
-fn bare_name<'a>(dirs: &Dirs, spec: &'a str) -> Option<(&'a str, Option<&'a str>)> {
+/// `NAME[@REV]`: no `/`, no `:`, not a path.
+fn bare_name(spec: &str) -> Option<(&str, Option<&str>)> {
     let (name, at) = match spec.split_once('@') {
         Some((n, r)) => (n, Some(r)),
         None => (spec, None),
     };
     let bare = !name.is_empty() && !name.contains(['/', ':', '#']) && !name.starts_with('.');
-    (bare && shipped_named(dirs, name).is_none()).then_some((name, at))
+    bare.then_some((name, at))
 }
 
 /// The hosted origin of NAME: the first registry server that lists it.
@@ -549,17 +566,7 @@ fn resolve_bare(registries: &Registries, name: &str) -> Result<Origin, Fail> {
 }
 
 fn add(dirs: &Dirs, args: Add) -> Result<ExitCode, Fail> {
-    let bare = bare_name(dirs, &args.spec);
-    let word = args.spec.split('@').next().unwrap_or("");
-    if bare.is_none()
-        && !word.contains(['/', ':', '#'])
-        && let Some(origin) = shipped_named(dirs, word)
-    {
-        return Err(Fail::usage(
-            format!("{word}: {origin}, shipped with ptyrc"),
-            "an app a registry server lists under that name: ptyrc store add HOST/NAME",
-        ));
-    }
+    let bare = bare_name(&args.spec);
     let parsed = match bare {
         Some(_) => None,
         None => Some(parse_spec(&args.spec)?),
@@ -643,22 +650,7 @@ fn installed(dirs: &Dirs, name: &str) -> Result<Installed, Fail> {
     Ok(e.clone())
 }
 
-/// A shipped app named (`ptyrc/NAME`, or an id no installed app has):
-/// it goes with ptyrc, never by the store.
-fn shipped_named(dirs: &Dirs, name: &str) -> Option<String> {
-    match install::resolve(dirs, name) {
-        Ok((e, Some(_))) => Some(e.origin),
-        _ => None,
-    }
-}
-
 fn rm(dirs: &Dirs, args: Rm) -> Result<ExitCode, Fail> {
-    if let Some(origin) = shipped_named(dirs, &args.name) {
-        return Err(Fail::usage(
-            format!("{origin}: shipped with ptyrc: removed with it, not by the store"),
-            "its grants: ptyrc manage, or the table of permissions.toml",
-        ));
-    }
     let _lock = lock(dirs)?;
     let gone = match installed(dirs, &args.name) {
         Ok(e) => Some(install::remove(dirs, &e.origin)?),
@@ -695,13 +687,7 @@ fn update(dirs: &Dirs, args: Update) -> Result<ExitCode, Fail> {
     } else {
         let mut v = Vec::new();
         for n in &args.names {
-            match shipped_named(dirs, n) {
-                Some(origin) => println!("{origin}: shipped with ptyrc: updated with it"),
-                None => v.push(installed(dirs, n)?),
-            }
-        }
-        if v.is_empty() {
-            return Ok(ExitCode::SUCCESS);
+            v.push(installed(dirs, n)?);
         }
         v
     };
@@ -751,6 +737,98 @@ fn update(dirs: &Dirs, args: Update) -> Result<ExitCode, Fail> {
         }
     }
     Ok(failed.map_or(ExitCode::SUCCESS, ExitCode::from))
+}
+
+/// `store preinstall`: each tree installed as its archive would be from
+/// the first registry server, by the steps of [`obtain`]; its declared
+/// permissions answered. A failure is said and the next tree tried; the
+/// status is the last failure's.
+fn preinstall(dirs: &Dirs, args: Preinstall) -> Result<ExitCode, Fail> {
+    let _lock = lock(dirs)?;
+    let registries = Registries::load(dirs)?;
+    let Some((registry, host)) =
+        (registries.list.iter()).find_map(|r| r.api_host().map(|h| (r, h)))
+    else {
+        return Err(Fail::usage(
+            "no registry server in store.toml: the store's origin is not known",
+            "ptyrc store registry add NAME https://HOST",
+        ));
+    };
+    let mut failed = None;
+    for dir in &args.dirs {
+        match preinstall_one(dirs, registry, &host, dir) {
+            Ok(()) => {}
+            Err(f) => {
+                eprintln!("ptyrc: {}: {}", dir.display(), f.message);
+                if let Some(h) = f.hint.as_deref().filter(|h| !h.is_empty()) {
+                    eprintln!("  {h}");
+                }
+                failed = Some(f.status);
+            }
+        }
+    }
+    Ok(failed.map_or(ExitCode::SUCCESS, ExitCode::from))
+}
+
+fn preinstall_one(dirs: &Dirs, registry: &Registry, host: &str, dir: &Path) -> Result<(), Fail> {
+    let archive = crate::dev::archive(dir).map_err(|_| Fail {
+        status: 1,
+        message: "not packed: problems, above".into(),
+        hint: None,
+    })?;
+    let rev = ptyrc_store::sha256_hex(&archive);
+    let tree = ptyrc_store::TarTree::parse(&archive)?;
+    let checked = check(&tree)?;
+    let origin = Origin::parse(&format!("{host}/{}", checked.manifest.app.id))?;
+    let pointer = (origin.registry_path()).and_then(|rel| {
+        registry::read_pointer(&registry.dir, &rel, &origin)
+            .ok()
+            .flatten()
+    });
+    let tier = (pointer.iter().flat_map(|p| &p.versions))
+        .find(|v| v.commit == rev)
+        .map_or(Tier::Untested, |v| v.tier);
+    let held = Lock::load(dirs)?.get(&origin.id()).cloned();
+    let entry = match held.filter(|h| h.commit == rev) {
+        Some(h) => h,
+        None => {
+            let module = match checked.manifest.app.entry {
+                ptyrc_store::Entry::Rust(_) => {
+                    let toolchain = build::Toolchain::find()?;
+                    let args = PickArgs {
+                        latest: false,
+                        force: false,
+                        yes: true,
+                        prebuilt: false,
+                        verbose: false,
+                    };
+                    Some(build_rust(
+                        dirs, &origin, &tree, &checked, toolchain, &args,
+                    )?)
+                }
+                ptyrc_store::Entry::Script(_) => None,
+            };
+            let e = install::install_built(
+                dirs,
+                &origin,
+                &tree,
+                &checked,
+                module.as_deref(),
+                &rev,
+                tier,
+                &today(),
+            )?;
+            install::prune(dirs, &origin)?;
+            e
+        }
+    };
+    let answered = install::answer(dirs, &origin, &checked.manifest)?;
+    let answered = match answered.is_empty() {
+        true => String::new(),
+        false => format!("; answered yes: {}", answered.join(", ")),
+    };
+    println!("preinstalled {origin}: {}{answered}", said(&entry));
+    Ok(())
 }
 
 /// Fetches the registries whose copy is older than their
@@ -890,7 +968,7 @@ fn yanked_line(origin: &str, tty: bool) {
 }
 
 fn ls(dirs: &Dirs, json: bool) -> Result<ExitCode, Fail> {
-    let apps = install::all(dirs)?;
+    let apps = install::list(dirs)?;
     let registries = Registries::load(dirs).unwrap_or_default();
     let now: Vec<Option<Now>> = apps.iter().map(|a| now_of(&registries, a)).collect();
     if json {
@@ -955,19 +1033,6 @@ fn ls(dirs: &Dirs, json: bool) -> Result<ExitCode, Fail> {
 }
 
 fn show(dirs: &Dirs, name: &str) -> Result<ExitCode, Fail> {
-    if let Ok((e, Some(s))) = install::resolve(dirs, name) {
-        let tty = std::io::stdout().is_terminal();
-        println!("origin       {}", e.origin);
-        println!("id           {}", s.manifest.app.id);
-        println!("version      {}", s.manifest.app.version);
-        println!("summary      {}", s.manifest.app.summary);
-        println!(
-            "commit       ptyrc {} ({})",
-            e.commit,
-            tier_word(e.tier, tty)
-        );
-        return Ok(describe(&s.manifest, &s.dir));
-    }
     let entry = match installed(dirs, name) {
         Ok(e) => Some(e),
         Err(f) if f.status == 4 => None,
@@ -978,7 +1043,7 @@ fn show(dirs: &Dirs, name: &str) -> Result<ExitCode, Fail> {
         Some(e) => Origin::parse(&e.origin)?,
         None => match parse_spec(name) {
             Ok((o, _)) => o,
-            Err(_) => match bare_name(dirs, name)
+            Err(_) => match bare_name(name)
                 .and_then(|(n, _)| hosted::resolve_name(&registries, n).ok().flatten())
             {
                 Some(o) => o,

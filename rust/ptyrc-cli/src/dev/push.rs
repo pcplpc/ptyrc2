@@ -94,6 +94,13 @@ fn checked(dir: &Path, todo: bool) -> Result<Checked, ExitCode> {
     }
 }
 
+/// The archive `ptyrc dev push DIR` sends ([`pack_used`]); problems
+/// said on stderr.
+pub(crate) fn archive(dir: &Path) -> Result<Vec<u8>, ExitCode> {
+    let ok = checked(dir, true)?;
+    pack_used(dir, &ok).map(|(archive, _)| archive)
+}
+
 /// The registry server pushed to: `name`, else the first `api` of
 /// store.toml.
 fn server<'a>(

@@ -332,3 +332,58 @@ fn purge_grants() {
     assert!(text.contains(&b.id()));
     assert_eq!(mode(&dirs.permissions()), 0o600);
 }
+
+#[test]
+fn answers_of_the_installer() {
+    let root = tmp("answers");
+    let dirs = Dirs::under(&root.join("xdg"));
+    let cat = Origin::parse("store.example/cat").unwrap();
+    let dog = Origin::parse("store.example/dog").unwrap();
+    let manifest = ptyrc_store::manifest::parse_bytes(
+        b"[app]\nid = \"cat\"\nversion = \"1.0.0\"\nsummary = \"s\"\n\
+          license = \"GPL-3.0-or-later\"\napi = 1\nscript = \"app.js\"\n\
+          [permissions]\nshape = \"it sits\"\nwords = { list = [\"fish\"], why = \"it reads\" }\n\
+          text = \"it reads\"\n[limits]\nmemory-mib = 128\nlog-mib = 2\ntick-ms = 100\n",
+    )
+    .unwrap();
+    assert_eq!(
+        install::declared(&manifest),
+        ["limit-memory", "limit-time", "shape", "text", "words"]
+    );
+    // No file: one of the driver's form.
+    let all = install::answer(&dirs, &cat, &manifest).unwrap();
+    assert_eq!(all, install::declared(&manifest));
+    let table = "[app.\"store.example/cat\"]\n\
+                 allow = [\"limit-memory\", \"limit-time\", \"shape\", \"text\", \"words\"]\n\
+                 deny = []\n";
+    let text = std::fs::read_to_string(dirs.permissions()).unwrap();
+    assert!(
+        text.starts_with('#') && text.ends_with(&format!("\n{table}")),
+        "{text}"
+    );
+    assert_eq!(mode(&dirs.permissions()), 0o600);
+    // Answered already: nothing written.
+    assert!(install::answer(&dirs, &cat, &manifest).unwrap().is_empty());
+    // A no is kept, a yes kept, the others' tables kept.
+    let other = "[app.\"store.example/dog\"]\nallow = []\ndeny = [\"shape\"]\n";
+    std::fs::write(
+        dirs.permissions(),
+        format!(
+            "# Written by the ptyrc driver.\n\n[app.\"store.example/cat\"]\n\
+             allow = [\"shape\"]\ndeny = [\"text\"]\n\n{other}"
+        ),
+    )
+    .unwrap();
+    let now = install::answer(&dirs, &cat, &manifest).unwrap();
+    assert_eq!(now, ["limit-memory", "limit-time", "words"]);
+    let text = std::fs::read_to_string(dirs.permissions()).unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "# Written by the ptyrc driver.\n\n{other}\n[app.\"store.example/cat\"]\n\
+             allow = [\"limit-memory\", \"limit-time\", \"shape\", \"words\"]\n\
+             deny = [\"text\"]\n"
+        )
+    );
+    assert!(install::purge_grants(&dirs, &dog).unwrap());
+}

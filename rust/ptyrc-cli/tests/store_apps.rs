@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The harness of the shipped store apps, `plugins/store-apps/NAME/`
-//! (`plugins/store-apps/README.md`). For each tree: `ptyrc dev check`;
-//! `ptyrc dev vet`, as the registry's builder (text only, every file
-//! used, a Rust app built);
-//! its id its directory; its `LICENSE.txt` the repository's; each draw of
-//! `[app] random` read by its options; its cases, `ptyrc dev test TREE
+//! The harness of the store apps, read from their trees,
+//! `plugins/store-apps/NAME/` (`plugins/store-apps/README.md`). For each
+//! tree: `ptyrc dev check`; `ptyrc dev vet`, as the registry's builder
+//! (text only, every file used, a Rust app built); its id its
+//! directory; its `LICENSE.txt` the repository's; each draw of `[app]
+//! random` read by its options; its cases, `ptyrc dev test TREE
 //! --cases` (each `tests/CASE.args` against `tests/CASE.txt`); `ptyrc
 //! dev test --unit` when `tests.js` exists; a Rust app's `cargo test`;
 //! each file named as one of `_shared/js/`, `_shared/rust/` that file,
@@ -415,7 +415,7 @@ fn tree(dir: &Path, js: bool, bless: bool) -> Vec<String> {
 }
 
 #[test]
-fn every_shipped_tree() {
+fn every_tree() {
     let apps = root().join("plugins/store-apps");
     let only = std::env::var("PTYRC_STORE_APP").ok();
     let mut trees: Vec<PathBuf> = (std::fs::read_dir(&apps).unwrap().flatten())
@@ -461,14 +461,13 @@ fn every_shipped_tree() {
     assert!(fails.is_empty(), "\n{}", fails.join("\n\n"));
 }
 
-/// `ptyrc ARGS` with the shipped trees of the repository and empty
-/// XDG directories.
+/// `ptyrc ARGS` with empty XDG directories under `home`; the registry
+/// servers of `store.toml` alone, none reached.
 fn store(home: &Path, args: &[&str]) -> Output {
     let mut c = Command::new(BIN);
     c.args(args)
-        .env("PTYRC_STORE_APPS", root().join("plugins/store-apps"))
+        .current_dir(root())
         .env("HOME", home)
-        // Never the public registry.
         .env("PTYRC_NO_DEFAULT_REGISTRY", "1")
         .stdin(Stdio::null());
     for (var, dir) in [
@@ -482,43 +481,127 @@ fn store(home: &Path, args: &[&str]) -> Output {
     c.output().unwrap()
 }
 
+/// A preinstalled app is an installed store app: its origin the first
+/// registry server's, listed, started by its id, removed by `store rm`;
+/// its permissions answered once.
 #[test]
-fn the_store_and_a_shipped_app() {
+fn a_preinstalled_app_is_a_store_app() {
     let home =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("shipped-{}", std::process::id()));
-    std::fs::create_dir_all(&home).unwrap();
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("preinstall-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("config/ptyrc")).unwrap();
     let text = |o: &Output| String::from_utf8_lossy(&o.stdout).into_owned();
-    let ls = store(&home, &["store", "ls"]);
-    assert!(ls.status.success(), "{}", said(&ls));
-    let line = text(&ls)
-        .lines()
-        .find(|l| l.starts_with("ptyrc/sand"))
-        .map(str::to_string);
-    let line = line.unwrap_or_else(|| panic!("{}", said(&ls)));
+    let trees = ["plugins/store-apps/sand", "plugins/store-apps/confetti"];
+    let none = store(&home, &[&["store", "preinstall"][..], &trees].concat());
+    assert_eq!(none.status.code(), Some(2), "{}", said(&none));
+    assert!(text(&none).is_empty(), "{}", said(&none));
+    std::fs::write(
+        home.join("config/ptyrc/store.toml"),
+        "[[registry]]\nname = \"x\"\napi = \"https://store.example\"\n",
+    )
+    .unwrap();
+    let pre = store(&home, &[&["store", "preinstall"][..], &trees].concat());
+    assert!(pre.status.success(), "{}", said(&pre));
+    let lines: Vec<String> = text(&pre).lines().map(str::to_string).collect();
+    assert_eq!(lines.len(), 2, "{}", said(&pre));
     assert!(
-        line.ends_with("shipped") && line.contains(" sand "),
-        "{line}"
-    );
-    let show = store(&home, &["store", "show", "ptyrc/confetti"]);
-    assert!(show.status.success(), "{}", said(&show));
-    let shown = text(&show);
-    assert!(
-        shown.contains("(shipped)") && shown.contains("plugins/store-apps/confetti"),
-        "{shown}"
-    );
-    let rm = store(&home, &["store", "rm", "sand"]);
-    assert_eq!(rm.status.code(), Some(2), "{}", said(&rm));
-    assert!(String::from_utf8_lossy(&rm.stderr).contains("ptyrc/sand: shipped with ptyrc"));
-    let up = store(&home, &["store", "update", "ptyrc/sand"]);
-    assert!(
-        up.status.success() && text(&up).contains("updated with it"),
+        lines[0].starts_with("preinstalled store.example/sand: sand 0.2.0 at ")
+            && lines[0].ends_with(", untested; answered yes: clicks-grab, shape"),
         "{}",
-        said(&up)
+        lines[0]
     );
-    let help = store(&home, &["app", "ptyrc/sand", "--help"]);
+    let answers = std::fs::read_to_string(home.join("config/ptyrc/permissions.toml")).unwrap();
     assert!(
-        text(&help).contains("ptyrc/sand 0.2.0, shipped"),
+        answers.contains(
+            "[app.\"store.example/sand\"]\nallow = [\"clicks-grab\", \"shape\"]\ndeny = []\n"
+        ),
+        "{answers}"
+    );
+    // Again: the same commit, nothing more to answer.
+    let again = store(&home, &[&["store", "preinstall"][..], &trees].concat());
+    assert!(again.status.success(), "{}", said(&again));
+    assert_eq!(
+        text(&again).lines().next().unwrap(),
+        lines[0].split("; answered").next().unwrap(),
+        "{}",
+        said(&again)
+    );
+    let ls = store(&home, &["store", "ls"]);
+    let row = (text(&ls).lines())
+        .find(|l| l.starts_with("store.example/sand "))
+        .map(str::to_string)
+        .unwrap_or_else(|| panic!("{}", said(&ls)));
+    assert!(row.contains(" sand ") && row.ends_with("untested"), "{row}");
+    let help = store(&home, &["app", "store.example/sand", "--help"]);
+    assert!(
+        text(&help).contains("store.example/sand 0.2.0, untested"),
         "{}",
         said(&help)
     );
+    let rm = store(&home, &["store", "rm", "sand"]);
+    assert!(
+        rm.status.success() && text(&rm).contains("removed store.example/sand: sand 0.2.0"),
+        "{}",
+        said(&rm)
+    );
+    let ls = store(&home, &["store", "ls"]);
+    assert!(!text(&ls).contains("store.example/sand"), "{}", said(&ls));
+    assert!(!home.join("data/ptyrc/apps/store.example%2Fsand").exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// The bundle follows the store: each preinstalled tree, packed as
+/// `ptyrc dev push` packs it, is the latest revision the public registry
+/// lists. Needs the network; not reached, or a tree not the store's:
+/// said and skipped, unless `PTYRC_REQUIRE_STORE=1`.
+#[test]
+fn the_bundle_is_what_the_store_lists() {
+    let home =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bundle-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let trees: Vec<String> = (ptyrc_store::install::PREINSTALLED.iter())
+        .map(|n| format!("plugins/store-apps/{n}"))
+        .collect();
+    let mut c = Command::new(BIN);
+    c.args(["dev", "push", "--dry-run", "--json"])
+        .args(&trees)
+        .current_dir(root())
+        .env("HOME", &home)
+        .env_remove("PTYRC_NO_DEFAULT_REGISTRY")
+        .stdin(Stdio::null());
+    for (var, dir) in [
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_STATE_HOME", "state"),
+        ("XDG_CACHE_HOME", "cache"),
+        ("XDG_CONFIG_HOME", "config"),
+    ] {
+        c.env(var, home.join(dir));
+    }
+    let out = c.output().unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}\n{}", said(&out)));
+    assert_eq!(rows.len(), trees.len(), "{}", said(&out));
+    let skip = |why: String| {
+        assert!(!flag("PTYRC_REQUIRE_STORE"), "PTYRC_REQUIRE_STORE=1: {why}");
+        eprintln!("SKIPPED: {why}");
+    };
+    if let Some(r) = rows.iter().find(|r| r["registry"]["listed"] == "unread") {
+        return skip(format!("the store not reached: {}", r["registry"]["error"]));
+    }
+    let off: Vec<String> = (rows.iter())
+        .filter(|r| r["registry"]["listed"] != "latest")
+        .map(|r| {
+            format!(
+                "{} {} is {}, the store's latest {}",
+                r["id"], r["rev"], r["registry"]["listed"], r["registry"]["latest"]["rev"]
+            )
+        })
+        .collect();
+    if !off.is_empty() {
+        skip(format!(
+            "not the store's; push them (ptyrc dev push DIR):\n  {}",
+            off.join("\n  ")
+        ));
+    }
 }

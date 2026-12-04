@@ -124,8 +124,7 @@ let checked = check(&tree)?;                         // or DirTree::new(dir)
 - `tree::text_only(tree, checked) -> Vec<Error>`: each file that is
   not valid UTF-8 or holds a NUL byte, hint "source and text only: no
   image, no binary". A registry server's archive (`ptyrc dev push`,
-  `dev vet`); not part of `check`: a git tree, a shipped app are not
-  bound by it.
+  `dev vet`); not part of `check`: a git tree is not bound by it.
 - `Subset::new(tree, keep)`, a `Tree`: the files of `keep`, the
   directories of `keep` or holding one of its files; nothing else.
 
@@ -192,8 +191,8 @@ install::install_built(&dirs, &origin, &tree, &checked, Some(&built.wasm), ...)?
   `codegen-units=1`, `lto`, `strip=symbols`; the environment cleared;
   paths in messages from the app's root. One build at a time in `work`:
   the caller's. `build::lock(path)`: an exclusive lock on `PATH.lock`
-  (left), held until dropped; `ptyrc dev` and `Shipped::build` take it,
-  an install holds the store's lock.
+  (left), held until dropped; `ptyrc dev` takes it, an install holds
+  the store's lock.
 - Each `rustc` under the profile (Linux, Landlock), from a thread that
   restricts itself and spawns it; the rest of the process is not
   restricted. No profile: refused, unless `Options::unconfined` (`store
@@ -215,9 +214,8 @@ install::install_built(&dirs, &origin, &tree, &checked, Some(&built.wasm), ...)?
 
 ## Install
 
-- `Dirs { data, state, cache, config, shipped }`: `Dirs::from_env()`
-  (XDG, else `HOME`; `shipped` by `shipped::root`), `Dirs::under(root)`
-  (`shipped`: `root/shipped`). Paths: `apps()`, `app(o)`, `tree(o, c)`,
+- `Dirs { data, state, cache, config }`: `Dirs::from_env()` (XDG, else
+  `HOME`), `Dirs::under(root)`. Paths: `apps()`, `app(o)`, `tree(o, c)`,
   `lock()`, `store_lock()`, `storage(o)`, `git(o)`, `registry()`,
   `permissions()`, `store()`.
 - `StoreLock::take(dirs, on_wait)`: one writer of the trees and the
@@ -236,41 +234,23 @@ install::install_built(&dirs, &origin, &tree, &checked, Some(&built.wasm), ...)?
   `Installed` carries `previous` (the last commit that started) and
   `started`. `install::started(dirs, o)` records the start, clears
   `previous` and prunes.
-- `install::resolve(dirs, ID|ORIGIN) -> (Installed, Option<Shipped>)`:
-  an installed app, else a shipped one (`ptyrc/NAME`, or its id when no
-  installed app has it). `install::locate(dirs, ID|ORIGIN)` ->
-  `(Installed, tree dir)`: what `ptyrc app` starts. `install::all`: the
-  lock's apps, then the shipped ones.
+- `install::locate(dirs, ID|ORIGIN)` -> `(Installed, tree dir)`: what
+  `ptyrc app` starts.
 - `install::list`, `install::trees(dirs, o)`, `install::prune(dirs, o)`
   (all but the commit in use and `previous`), `install::remove(dirs,
   ID|ORIGIN)` (lock entry and trees), `install::purge_storage(dirs, o)`,
   `install::purge_grants(dirs, o)` (the table `[app."<origin>"]` of
   `permissions.toml`).
+- `install::declared(manifest)`: the permissions it declares, those of
+  `[limits]` as asked (`limit-memory`, `limit-time`).
+  `install::answer(dirs, o, manifest)`: each declared permission with no
+  answer for `o` answered yes in `permissions.toml`, in the driver's
+  form; a no kept. The installer's (`ptyrc store preinstall`).
+- `install::PREINSTALLED`: the twelve apps the installer installs
+  (`scripts/install.sh`), from their trees, as apps of the first
+  registry server: origin `HOST/ID`, revision the sha256 of the archive
+  `ptyrc dev push` packs. Then any store app.
 - `Lock::load`, `save`, `get(origin)`, `resolve(ID|ORIGIN)`.
-
-## Shipped
-
-The store apps of ptyrc itself (`plugins/store-apps/README.md`).
-
-- `shipped::root(data)`: `$PTYRC_STORE_APPS` (absolute; not a directory:
-  none); else `plugins/store-apps/` of the first ancestor of the
-  program's directory that has it (a checkout); else
-  `<data>/ptyrc/shipped/` (an installed ptyrc). The first found is the
-  only one.
-- A tree `NAME/` (its `[app] id`); origin `ptyrc/NAME`, which
-  `Origin::parse` refuses: none is fetched, added or collides with one.
-  `Shipped::installed()`: tier `Tier::Shipped`, commit the version of
-  ptyrc, `started`. Not in `apps.lock`; `install::remove` does not know
-  it.
-- `shipped::list(dirs)`, `shipped::get(dirs, NAME|ptyrc/NAME)`.
-- `Shipped::tree(dirs)`: a script's tree; a Rust app's, when `app.wasm`
-  is in it (installed); else its build in `<cache>/ptyrc/shipped/NAME/`
-  when built from the tree as it is (a hash of its files, `PTYRC_APP`,
-  ptyrc's version), else `ErrorKind::Build`, "not built".
-  `Shipped::build(dirs, on_build)`: `build::build` (`unconfined`: our
-  own sources) into that cache, the tree copied beside `app.wasm`;
-  nothing fetched. Under `build::lock` of the cache: a second caller
-  waits, then takes the first one's build.
 
 ## Archive
 
@@ -367,8 +347,7 @@ the child killed past it. URL, headers, token on stdin, never `argv`.
   head: `HEAD`, `--latest` or nothing listed of a tier give
   `registry::latest(pointer)`, the last version not yanked (`--force`:
   the last); none, or `@NAME`: refused.
-- `Tier::Untested < Tested < Approved < Shipped`; `shipped` in a
-  pointer: refused.
+- `Tier::Untested < Tested < Approved`.
 
 ## Sync
 
@@ -383,7 +362,7 @@ is an argument. The caller holds the store lock. `tar`: origin
 `<base>/NAME`, the registry's own host (a `url` that says otherwise:
 left out), `rev` 64 hex. `git`: `url` and `manifest_path`, whose origin
 id must be `name`, `rev` 40 hex. `rev` -> `commit`, `tier`, `by`,
-`date`, `yanked`; `shipped`, an odd field: the version left out; an app
+`date`, `yanked`; a tier not known: the version left out; an app
 that does not parse or agree: left out. Text cleaned of control
 characters and bounded. `Fetched { commit }`: the sha256 of the index.
 `MAX_AGE_API` 60 s.

@@ -267,7 +267,7 @@ fn api_pointer(host: &str, a: &ApiApp) -> Option<((Pointer, String), Vec<ApiVers
         .versions
         .iter()
         .filter_map(|v| serde_json::from_value::<ApiVersion>(v.clone()).ok())
-        .filter(|v| v.rev.len() == oid && is_oid(&v.rev) && v.tier != Tier::Shipped)
+        .filter(|v| v.rev.len() == oid && is_oid(&v.rev))
         .collect();
     let q = |s: &str| toml::Value::String(s.to_string()).to_string();
     let mut src = format!("origin = {}\nmanifest = {}\n", q(&url), q(&manifest));

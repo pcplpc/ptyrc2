@@ -9,6 +9,8 @@ mod probe;
 mod push;
 mod vet;
 
+pub(crate) use push::archive;
+
 use crate::store::io_text;
 use crate::{Common, Fail};
 use clap::Subcommand;

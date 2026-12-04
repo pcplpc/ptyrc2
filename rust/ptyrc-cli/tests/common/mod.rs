@@ -36,8 +36,7 @@ impl Sandbox {
         self.dir.join("config")
     }
 
-    /// The directories of the test, never the user's; no public registry,
-    /// no shipped store app.
+    /// The directories of the test, never the user's; no public registry.
     fn dirs(&self) -> Vec<(&'static str, PathBuf)> {
         vec![
             ("XDG_RUNTIME_DIR", self.dir.clone()),
@@ -45,8 +44,6 @@ impl Sandbox {
             ("XDG_DATA_HOME", self.dir.join("data")),
             ("XDG_STATE_HOME", self.dir.join("state")),
             ("XDG_CACHE_HOME", self.dir.join("cache")),
-            // A path that is no directory.
-            ("PTYRC_STORE_APPS", self.dir.join("shipped")),
             ("PTYRC_NO_DEFAULT_REGISTRY", PathBuf::from("1")),
         ]
     }

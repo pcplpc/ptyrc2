@@ -2366,25 +2366,48 @@ fn the_options_of_a_store_app() {
     }
 }
 
-/// A shipped app through a live driver: `ptyrc/confetti` found without
-/// `store add`, granted as declared with the warning (no screen to
-/// ask), drawn; `confetti`, the id of a native app too: the native one,
-/// the note naming both.
+/// A preinstalled app through a live driver: `store preinstall` of the
+/// tree `plugins/store-apps/confetti` under the origin of the first
+/// registry server, its permissions answered; started with no screen to
+/// ask and nothing asked; drawn. `confetti`, the id of a native app too:
+/// the native one, the note naming both.
 #[test]
-fn a_shipped_app_through_a_live_driver() {
+fn a_preinstalled_app_through_a_live_driver() {
     let js = Path::new(env!("CARGO_MANIFEST_DIR")).join(JS);
     if !js.is_file() {
         eprintln!("SKIPPED: no interpreter module; build it: sdk/js/interp/build.sh");
         return;
     }
-    let sb = Sandbox::new("shipped");
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/store-apps");
+    let sb = Sandbox::new("preinstalled");
+    let store = sb.config().join("ptyrc/store.toml");
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(
+        &store,
+        "[[registry]]\nname = \"x\"\napi = \"https://store.example\"\n",
+    )
+    .unwrap();
+    let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/store-apps/confetti");
     let ptyrc = || {
         let mut c = sb.ptyrc();
-        c.env("PTYRC_STORE_APPS", shipped.canonicalize().unwrap());
         c.stdin(std::process::Stdio::null());
         c
     };
+    let pre = ptyrc()
+        .args(["store", "preinstall"])
+        .arg(&tree)
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&pre.stdout).into_owned();
+    assert!(
+        pre.status.success(),
+        "{out}{}",
+        String::from_utf8_lossy(&pre.stderr)
+    );
+    assert!(
+        out.starts_with("preinstalled store.example/confetti: confetti 0.2.0 at ")
+            && out.ends_with(", untested; answered yes: shape\n"),
+        "{out}"
+    );
     let mut driver = ptyrc();
     driver
         .env("PTYRC_BOX", runner())
@@ -2406,28 +2429,20 @@ fn a_shipped_app_through_a_live_driver() {
         "socket",
     );
     let mut client = sb.client("s");
-    let ls = ptyrc().args(["store", "ls"]).output().unwrap();
-    assert!(
-        !String::from_utf8_lossy(&ls.stdout).contains("local:"),
-        "nothing added"
-    );
 
     let run = ptyrc()
-        .args(["-s", "s", "app", "ptyrc/confetti", "--bursts", "3"])
+        .args(["-s", "s", "app", "store.example/confetti", "--bursts", "3"])
         .output()
         .unwrap();
     let err = String::from_utf8_lossy(&run.stderr).into_owned();
     assert!(run.status.success(), "{err}");
-    assert!(
-        err.contains("ptyrc: warning: no screen to ask: granted as declared: shape"),
-        "{err}"
-    );
+    assert!(!err.contains("no screen to ask"), "answered: {err}");
     let entry = |client: &mut Client| {
         let apps = client.call("app.list", json!({})).unwrap();
         (apps["apps"].as_array().unwrap().iter())
-            .find(|a| a["store"] == "ptyrc/confetti")
+            .find(|a| a["store"] == "store.example/confetti")
             .cloned()
-            .expect("ptyrc/confetti in the table")
+            .expect("store.example/confetti in the table")
     };
     let id = entry(&mut client)["id"].as_u64().unwrap();
     assert_eq!(entry(&mut client)["name"], "confetti");
@@ -2438,10 +2453,10 @@ fn a_shipped_app_through_a_live_driver() {
             assert_ne!(me["state"], "exited", "log: {log}");
             me["sprites"].as_u64().unwrap_or(0) > 0
         },
-        "ptyrc/confetti draws",
+        "store.example/confetti draws",
     );
     let log = log_of(&mut client, id);
-    assert!(log.contains("warning: no screen to ask"), "{log}");
+    assert!(!log.contains("no screen to ask"), "{log}");
 
     // `confetti`: the native app wins; the note names both.
     if native_confetti(&ptyrc) {
@@ -2456,12 +2471,12 @@ fn a_shipped_app_through_a_live_driver() {
         assert!(
             err.contains(
                 "ptyrc: note: confetti: the native app; the store app confetti \
-                 (ptyrc/confetti) goes by its origin: ptyrc app ptyrc/confetti"
+                 (store.example/confetti) goes by its origin: ptyrc app store.example/confetti"
             ),
             "{err}"
         );
         assert!(out.contains("usage: ptyrc-app confetti"), "{out}");
-        assert!(!out.contains("ptyrc/confetti"), "{out}");
+        assert!(!out.contains("store.example/confetti"), "{out}");
     } else {
         eprintln!("SKIPPED: the native twin: no ptyrc-app with a catalog");
     }

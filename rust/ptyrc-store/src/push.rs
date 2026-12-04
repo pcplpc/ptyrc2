@@ -48,8 +48,8 @@ fn answer(base: &str, r: crate::http::Response, kind: &str, rev: &str) -> Result
     let a: Answer = serde_json::from_slice(&r.body)
         .map_err(|e| push_err(format!("{base}: the answer to a push: {e}")))?;
     let bad = |what: &str| push_err(format!("{base}: the answer to a push: {what}"));
-    if a.kind != kind || a.tier == Tier::Shipped {
-        return Err(bad("another kind or tier"));
+    if a.kind != kind {
+        return Err(bad("another kind"));
     }
     if a.rev != rev {
         return Err(bad(&format!("revision {:?}, not {rev}", a.rev))

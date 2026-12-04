@@ -17,7 +17,6 @@ pub mod options;
 pub mod origin;
 pub mod push;
 pub mod registry;
-pub mod shipped;
 pub mod sync;
 pub mod tar;
 pub mod tokens;

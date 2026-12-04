@@ -78,7 +78,7 @@ has "the keyboard is the menu's" 'm call session.info | grep -q "\"grabbed\": tr
 picture "the menu"
 
 keys s
-# The name column is as wide as the longest name, shipped store apps among them.
+# The name column is as wide as the longest name.
 sees "s: the apps to start" "one clock in a"
 picture "start"
 keys Down Enter

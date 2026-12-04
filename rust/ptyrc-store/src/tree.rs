@@ -234,8 +234,7 @@ fn licence_file(files: &[Node]) -> Option<&Node> {
 }
 
 /// Every file that is not text: valid UTF-8, no NUL byte. A registry
-/// server's archive holds text only; a git tree and a shipped app are
-/// not bound by it.
+/// server's archive holds text only; a git tree is not bound by it.
 pub fn text_only(tree: &dyn Tree, checked: &Checked) -> Vec<Error> {
     let mut bad = Vec::new();
     for f in &checked.files {

@@ -14,8 +14,8 @@
 //! socket, no signal out. Bounds: the time of both runs, the address
 //! space and the size of a file written by each, the module. The
 //! module imports from [`IMPORT`] only. One build at a time in a work
-//! directory: the caller's, by [`lock`] (`ptyrc dev`, a shipped app)
-//! or the store's lock (an install).
+//! directory: the caller's, by [`lock`] (`ptyrc dev`) or the store's
+//! lock (an install).
 
 pub mod scan;
 

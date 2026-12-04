@@ -439,7 +439,6 @@ impl Root {
             .env("XDG_CACHE_HOME", &d.cache)
             .env("XDG_CONFIG_HOME", &d.config)
             .env("XDG_RUNTIME_DIR", self.dir.join("run"))
-            .env("PTYRC_STORE_APPS", self.dir.join("shipped"))
             .env("PTYRC_TEST_GIT_ROOT", self.dir.join("hosts"))
             .env("PTYRC_NO_DEFAULT_REGISTRY", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
