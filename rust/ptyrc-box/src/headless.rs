@@ -1744,11 +1744,7 @@ fn match_json(m: &TextMatch) -> Value {
 
 /// The text of the cells `x..x + w` of row `r`.
 fn row_key(grid: &Grid, x: u16, w: u16, r: u16) -> String {
-    (x..x + w)
-        .map(|c| grid.cell(c, r))
-        .filter(|c| c.width != 0)
-        .map(|c| c.text.as_str())
-        .collect()
+    ptyrc_core::plugin::row_text(grid, Rect::new(x, r, w, 1), r)
 }
 
 /// A layer on the wire that asks to be in front of the text.
