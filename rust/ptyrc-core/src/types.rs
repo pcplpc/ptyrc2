@@ -12,6 +12,9 @@ pub type OwnerId = u64;
 /// The raw frame: the whole screen.
 pub const RAW: FrameId = 0;
 
+/// A frame id no frame has: a sprite there is never shown.
+pub const NOWHERE: FrameId = FrameId::MAX;
+
 /// A position in a frame's own coordinate space.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FramePos {

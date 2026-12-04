@@ -247,7 +247,7 @@ pub fn holds(words: &[String], word: &str) -> bool {
 }
 
 /// The frame of a sprite placed on a frame gone: shown nowhere.
-pub const NOWHERE: FrameId = FrameId::MAX;
+pub use ptyrc_core::NOWHERE;
 
 /// Whether `method` composes the screen with the sprites (`sprites:
 /// true`): of an app that sees its own, its own sprites alone.
