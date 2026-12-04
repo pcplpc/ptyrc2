@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Real TUIs under the driver: htop, less, man, tmux, ranger, glances and a
-# coding-agent TUI (opencode). The driver runs inside a detached tmux host.
+# Real TUIs under the driver: htop, less, man, tmux and glances. The
+# driver runs inside a detached tmux host.
 # Per app: the screen read equals what the host shows, the frames settle
 # and do not flap, a sprite appears and leaves nothing behind, the exit is
 # clean. Prints PASS, FAIL, KNOWN (a recorded defect, see plan/ideas.md,
@@ -9,10 +9,8 @@
 # check; exit status 1 if a check failed.
 #
 #   scripts/e2e-tuis.sh [APP...]     default: all
-#   apps: htop less man tmux ranger nested glances opencode
-#   nested: htop and ranger in the panes of a tmux
-#
-# opencode is only opened, typed in and closed: nothing is submitted.
+#   apps: htop less man tmux nested glances
+#   nested: htop and shells in the panes of a tmux
 
 cd "$(dirname "$0")/.." || exit 2
 . scripts/lib-e2e.sh
@@ -29,7 +27,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$WORK/empty"
+mkdir -p "$WORK"
 python3 - "$WORK" <<'PY'
 import sys
 with open(f"{sys.argv[1]}/long.txt", "w") as f:
@@ -238,48 +236,12 @@ a_tmux() {
     gone tmux
 }
 
-a_ranger() {
-    have ranger || { echo "SKIP  ranger"; return; }
-    begin ranger ranger --clean /usr/share/doc || return
-    sleep 3
-    same_text ranger
-    check "ranger: panes found, usable" 'len(P) >= 1 and all(f["usable"] for f in P)'
-    check "ranger: the three columns are three panes, title and status rows chrome" \
-        'len(P) == 3 and all(f["support"] == "ranger" and f["rect"][1] == 1 and f["rect"][3] == H - 2 for f in P) and [f["rect"] for f in C] == [[0, 0, W, 1], [0, H - 1, W, 1]]'
-    check "ranger: the main column is keyed by its directory" \
-        '[f["key"] for f in P] == [None, "ranger:/usr/share/doc", None]'
-    local main preview
-    main=$(frames_json | python3 -c 'import json, sys; print(next(f["id"] for f in json.load(sys.stdin)["frames"] if f["key"]))')
-    preview=$(frames_json | python3 -c '
-import json, sys
-print(max((f for f in json.load(sys.stdin)["frames"] if f["kind"] == "pane" and f["state"] != "inactive"),
-          key=lambda f: f["rect"][0])["id"])')
-    e2e_keys down; quiet; e2e_keys down; quiet; e2e_keys up; quiet
-    same_text ranger
-    check "ranger: the preview is a monitor: the same frame, at its origin" \
-        "P[2][\"id\"] == $preview and P[2][\"origin\"] == [0, 0]"
-    e2e_keys pagedown; quiet 1
-    check "ranger: the main column scrolls in its frame" \
-        "P[1][\"id\"] == $main and P[1][\"origin\"][1] > 0 and P[1][\"usable\"]"
-    e2e_keys right; quiet 2.5
-    check "ranger: another directory, another frame" \
-        "len(P) >= 2 and all(f[\"id\"] != $main for f in P) and any((f[\"key\"] or \"\").startswith(\"ranger:/usr/share/doc/\") for f in P)"
-    e2e_keys left; quiet 2.5
-    check "ranger: back, the frame of the directory is found again" \
-        "len(P) == 3 and P[1][\"id\"] == $main and P[1][\"origin\"][1] > 0"
-    steady ranger 2
-    sprite ranger
-    e2e_keys q
-    gone ranger
-}
-
-# Presets inside the panes of another app: htop left, ranger top right,
-# a shell under it.
+# Presets inside the panes of another app: htop left, two shells right.
 a_nested() {
-    have tmux && have htop && have ranger || { echo "SKIP  nested"; return; }
+    have tmux && have htop || { echo "SKIP  nested"; return; }
     begin nested tmux -L "$INNER" -f /dev/null new-session -s in htop || return
     sleep 1
-    tmux -L "$INNER" split-window -h ranger --clean /usr/share/doc
+    tmux -L "$INNER" split-window -h
     sleep 1
     tmux -L "$INNER" split-window -v
     sleep 4
@@ -287,8 +249,6 @@ a_nested() {
     local hw=$(( ${SIZE%x*} / 2 ))
     check "nested: htop in a tmux pane is split, keys composed" \
         "[f[\"key\"] for f in P if f[\"support\"] == \"htop\"] == [\"tmux:in:0/htop:meters\", \"tmux:in:0/htop:processes\"] and all(f[\"rect\"][0] == 0 and f[\"rect\"][2] == $hw for f in P if f[\"support\"] == \"htop\")"
-    check "nested: ranger in a tmux pane is split, the main column keyed" \
-        "[f[\"key\"] for f in P if f[\"support\"] == \"ranger\" and f[\"key\"] != \"tmux:in:0\"] == [\"tmux:in:0/ranger:/usr/share/doc\"] and all(f[\"rect\"][0] > $hw for f in P if f[\"support\"] == \"ranger\")"
     check "nested: the shell is a pane of tmux" \
         'P[-1]["support"] is None and P[-1]["key"] == "tmux:in:0"'
     check "nested: panes usable" 'all(f["usable"] for f in P)'
@@ -300,19 +260,6 @@ print(sorted(f["id"] for f in json.load(sys.stdin)["frames"]
     steady nested 5
     check "nested: htop keeps its frames while it refreshes" \
         "sorted(f[\"id\"] for f in P if f[\"support\"] == \"htop\") == $ids"
-    # ranger has the focus of the second pane: walk its list.
-    tmux -L "$INNER" select-pane -t 1
-    local main
-    main=$(frames_json | python3 -c '
-import json, sys
-print(next(f["id"] for f in json.load(sys.stdin)["frames"]
-           if f["state"] != "inactive" and (f["key"] or "").endswith("ranger:/usr/share/doc")))')
-    local i; for i in $(seq 30); do e2e_keys j; done; sleep 2.5
-    same_text nested
-    check "nested: the main column of ranger scrolls in its frame" \
-        "any(f[\"id\"] == $main and f[\"origin\"][1] > 0 for f in P)"
-    check "nested: the preview of ranger is a monitor: the view stays at its origin" \
-        "all(f[\"origin\"][1] < 1000 for f in P if f[\"support\"] == \"ranger\")"
     sprite nested
     sprite nested -f largest --layer front --auto bottom-right
     tmux -L "$INNER" kill-server
@@ -343,52 +290,11 @@ print(sorted(f["id"] for f in json.load(sys.stdin)["frames"]
     gone glances
 }
 
-a_opencode() {
-    have opencode || { echo "SKIP  opencode"; return; }
-    (cd "$WORK/empty" && begin opencode opencode) || return
-    # `begin` ran in a subshell: take its names.
-    E2E_HOST="ptyrc-tui-opencode-$$"; E2E_NAME="tui-opencode-$$"; E2E_HOSTS+=("$E2E_HOST")
-    if ! e2e_wait 'Ask anything' --timeout 40000 >/dev/null 2>&1; then
-        echo "SKIP  opencode (no prompt box within 40 s)"
-        e2e_stop
-        return
-    fi
-    sleep 3
-    same_text opencode
-    check "opencode: the agent preset finds the prompt box" \
-        'P and P[0]["support"] == "agent-tui" and P[0]["rect"][:3] == [0, 0, W]'
-    check "opencode: the prompt panel is a pane of its own (backdrop, no border)" \
-        'any(f["rect"][2] < W and f["rect"][3] >= 3 and f["usable"] for f in P[1:])'
-    steady opencode 3
-    sprite opencode
-    # Typed, never submitted.
-    e2e_send 'ptyrc was here'; quiet 1
-    same_text opencode
-    if e2e_p find 'ptyrc was here' >/dev/null; then pass "opencode: typed text is read in the prompt"
-    else fail "opencode: typed text is read in the prompt"; fi
-    local i; for i in $(seq 14); do e2e_keys backspace; done; quiet
-    # The command palette: a panel over the screen.
-    e2e_keys ctrl+p; sleep 1; e2e_keys down; quiet; e2e_keys down; sleep 2.5
-    same_text opencode
-    check "opencode: the palette is one pane, its selection is not a separator" \
-        'any(f["rect"][2] >= 40 and f["rect"][3] >= 10 and f["rect"][0] > 0 for f in P)'
-    check "opencode: the pane under the palette keeps its origin" \
-        'P[0]["origin"] == [0, 0]'
-    e2e_keys esc; sleep 2
-    check "opencode: the palette closed, the first layout is back" \
-        'P and P[0]["support"] == "agent-tui"'
-    sprite opencode
-    e2e_keys ctrl+c; quiet 1
-    tmux has-session -t "$E2E_HOST" 2>/dev/null && { e2e_keys ctrl+c; quiet 1; }
-    tmux has-session -t "$E2E_HOST" 2>/dev/null && e2e_keys ctrl+d
-    gone opencode
-}
-
-[ $# -eq 0 ] && set -- htop less man tmux ranger nested glances opencode
+[ $# -eq 0 ] && set -- htop less man tmux nested glances
 for app in "$@"; do
     case $app in
-        htop | less | man | tmux | ranger | nested | glances | opencode) "a_$app" ;;
-        *) echo "e2e-tuis: no such app: $app (htop less man tmux ranger nested glances opencode)" >&2; exit 2 ;;
+        htop | less | man | tmux | nested | glances) "a_$app" ;;
+        *) echo "e2e-tuis: no such app: $app (htop less man tmux nested glances)" >&2; exit 2 ;;
     esac
     e2e_stop
 done

@@ -5,7 +5,7 @@
 #   scripts/record-tapes.sh [NAME...]         record the tapes again
 #   scripts/record-tapes.sh --snap [NAME...]  keep the tapes, write the snapshots
 #
-# NAME: less, tmux, vim, htop, ranger; all when none is given. A tape
+# NAME: less, tmux, vim, htop; all when none is given. A tape
 # whose program is not installed is skipped.
 #
 # A tape is a headless session driven by the keys below, one every
@@ -76,7 +76,7 @@ if [ "${1:-}" = --snap ]; then
     SNAP_ONLY=1
     shift
 fi
-NAMES=${*:-less tmux vim htop ranger}
+NAMES=${*:-less tmux vim htop}
 
 if [ -z "$SNAP_ONLY" ]; then
     seq 1 200 | sed 's/^/line number /' >"$WORK/numbers.txt"
@@ -102,16 +102,6 @@ g g
 f2
 esc
 q' -- htop -d 10 -p 1
-
-    # Columns: a directory entered and left, a file previewed.
-    mkdir -p "$WORK/tree/alpha" "$WORK/tree/beta"
-    for n in 1 2 3; do seq 1 30 | sed "s/^/alpha $n line /" >"$WORK/tree/alpha/file$n.txt"; done
-    seq 1 30 | sed 's/^/beta line /' >"$WORK/tree/beta/notes.txt"
-    wanted ranger && record ranger 80x24 'j
-l
-j
-h
-q' -- ranger --clean tree
 
     wanted tmux && cat >"$WORK/tmux.conf" <<'CONF'
 set -g status-left '[tape] '

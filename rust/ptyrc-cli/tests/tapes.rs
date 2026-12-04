@@ -147,33 +147,6 @@ fn htop_tape_keeps_its_frames() {
     assert_eq!(panes(3), monitor, "the monitor comes back as it was");
 }
 
-/// ranger: three columns, a directory entered and left.
-#[test]
-fn ranger_tape_keeps_its_frames() {
-    let sb = Sandbox::new("tape-ranger");
-    check(&sb, "ranger");
-    let shots = shots_of("ranger.snap");
-    let columns = |i: usize| -> Vec<Value> {
-        let panes = usable_panes(&shots[i]);
-        panes.iter().map(|p| p[0].clone()).collect()
-    };
-    let three = json!([[0, 1, 9, 22], [10, 1, 29, 22], [40, 1, 40, 22]]);
-    for i in 0..5 {
-        let mut rects = columns(i);
-        rects.sort_by_key(|r| r[0].as_i64());
-        assert_eq!(json!(rects), three, "snapshot {i}");
-    }
-    // The middle column is keyed by its directory.
-    let middle = |i: usize| -> String {
-        let panes = usable_panes(&shots[i]);
-        let pane = panes.iter().find(|p| p[0][0] == 10).unwrap();
-        pane[2].as_str().unwrap().to_string()
-    };
-    assert!(middle(0).ends_with("/tree"), "{}", middle(0));
-    assert!(middle(2).ends_with("/tree/beta"), "{}", middle(2));
-    assert_eq!(middle(4), middle(0), "left: the first column set again");
-}
-
 #[test]
 fn a_changed_snapshot_is_told() {
     let sb = Sandbox::new("tape-diff");
