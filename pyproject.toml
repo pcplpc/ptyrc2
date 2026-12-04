@@ -17,3 +17,4 @@ testpaths = ["python", "plugins/client-apps/python"]
 [tool.ruff]
 line-length = 88
 target-version = "py313"
+extend-exclude = ["wiki"]
