@@ -550,6 +550,27 @@ fn a_preinstalled_app_is_a_store_app() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// The installer's list of preinstalled apps is `PREINSTALLED`, each a
+/// tree of the repository.
+#[test]
+fn the_installer_names_the_preinstalled() {
+    let script = std::fs::read_to_string(root().join("scripts/install.sh")).unwrap();
+    let line = (script.lines())
+        .find_map(|l| l.strip_prefix("preinstalled=\""))
+        .and_then(|l| l.strip_suffix('"'))
+        .expect("preinstalled=\"...\" in install.sh");
+    let names: Vec<&str> = line.split(' ').collect();
+    assert_eq!(names, ptyrc_store::install::PREINSTALLED);
+    for n in names {
+        let tree = root().join("plugins/store-apps").join(n);
+        assert!(
+            tree.join(manifest::MANIFEST).is_file(),
+            "{}",
+            tree.display()
+        );
+    }
+}
+
 /// The bundle follows the store: each preinstalled tree, packed as
 /// `ptyrc dev push` packs it, is the latest revision the public registry
 /// lists. Needs the network; not reached, or a tree not the store's:

@@ -1,10 +1,14 @@
-# Shipped store apps
+# The store apps
 
-The apps of ptyrc as store apps, one tree each: `NAME/`. Origin
-`ptyrc/NAME`, tier `shipped`; found without `ptyrc store add`, never
-fetched, updated or removed by the store; asked by the pop-up as any
-app, their grants in `permissions.toml` under `[app."ptyrc/NAME"]`.
-Lookup and build: `rust/ptyrc-store/README.md`, Shipped.
+The apps of ptyrc as store apps, one tree each: `NAME/`, pushed to the
+store (`ptyrc dev push NAME`). In a checkout none is installed: a tree
+runs with `ptyrc dev run NAME`, the tests read the trees. Twelve are
+preinstalled (`install::PREINSTALLED`): `scripts/install.sh` installs
+them from their trees as apps of the store, `store.ptyrc.top/NAME`,
+their permissions answered yes; then `store update` and `store rm`
+treat them as any other. A tree changed and not pushed is not the
+store's revision: `the_bundle_is_what_the_store_lists`
+(`rust/ptyrc-cli/tests/store_apps.rs`) names it.
 
 The protocol: `sdk/template/PROTOCOL.md`. The script API:
 `sdk/js/ptyrc.d.ts` (`ptyrc/deck` for widgets). Rust:
@@ -299,11 +303,10 @@ driver).
    ```
    export XDG_RUNTIME_DIR=$D XDG_CONFIG_HOME=$D/config XDG_DATA_HOME=$D/data
    export XDG_STATE_HOME=$D/state XDG_CACHE_HOME=$D/cache
-   export PTYRC_STORE_APPS=$PWD/plugins/store-apps
    export PTYRC_BOX=$PWD/target/debug/ptyrc-box
    export PTYRC_JS=$PWD/sdk/js/interp/target/ptyrc-js.wasm
    setsid ptyrc run --name s --headless --size 80x24 -- cat </dev/null &
-   ptyrc -s s app ptyrc/NAME ...        # or: ptyrc -s s dev run plugins/store-apps/NAME
+   ptyrc -s s dev run plugins/store-apps/NAME ...   # installed: ptyrc -s s app NAME ...
    ptyrc -s s shot --ansi --sprites --no-cursor
    ptyrc -s s manage ls; ptyrc -s s manage log ID; ptyrc -s s manage stop ID
    ```
@@ -318,17 +321,17 @@ driver).
 
    ```
    mkdir -p -m 700 $D/config/ptyrc
-   (umask 077; printf '[app."ptyrc/NAME"]\nallow = ["shape", "pointer"]\n' \
+   (umask 077; printf '[app."store.ptyrc.top/NAME"]\nallow = ["shape", "pointer"]\n' \
      > $D/config/ptyrc/permissions.toml)
    ```
 
-   A table per app, `[app."ORIGIN"]` (`ptyrc/NAME` shipped, the origin
-   of a store app); `allow`, `deny`: arrays of permission names on one
-   line (`rust/ptyrc-server/src/permissions.rs`). Never the user's own
-   file. `--headless` asks nothing: what is declared is granted, less
-   what the file denies. Tested 2026-11-20, `ptyrc/life` on a pty:
-   with the file `ptyrc app` returns, granted `shape`, `pointer`;
-   without, it waits on the pop-up.
+   A table per app, `[app."ORIGIN"]`, the origin of a store app;
+   `allow`, `deny`: arrays of permission names on one line
+   (`rust/ptyrc-server/src/permissions.rs`). Never the user's own file.
+   `--headless` asks nothing: what is declared is granted, less what
+   the file denies. Tested 2026-11-20, `life` on a pty: with the file
+   `ptyrc app` returns, granted `shape`, `pointer`; without, it waits
+   on the pop-up.
 
 ## A Rust app
 
@@ -340,10 +343,8 @@ The model: `life`. Beside the lines above:
   builds `src/lib.rs` by `rustc` with its own copy. The tree's
   `Cargo.lock` committed.
 - `[app] rustc = "1.88"`: the floor of every Rust store app.
-- `app.wasm` is built from the tree on demand in a checkout
-  (`<cache>/ptyrc/shipped/NAME/`, at `ptyrc app`); a release installs
-  the trees in `<data>/ptyrc/shipped/` with `app.wasm` beside each,
-  built with the release. Nothing is fetched.
+- `app.wasm` is built at the install (`ptyrc store add`, `store
+  preinstall`) by `rustc`; `ptyrc dev run` builds it from the tree.
 - The SDK's modules, not the twin's: `ptyrc_app::canvas` (`Braille`,
   `Half`, `mix`, `xterm`: `_canvas`), `ptyrc_app::sight` (`Sight`:
   `_cli.Sight`), `ptyrc_app::dice` (`Dice`, `Host`, `Seeded`);
@@ -381,7 +382,7 @@ Beside what the steps above state (`needs`, `keys-arrows`, `--seed`):
   differs from the twin by one colour step is blessed.
 
 The native twin wins `ptyrc app NAME` while it exists (a note names
-both); the store one is `ptyrc app ptyrc/NAME`.
+both); the store one goes by its origin, `ptyrc app HOST/NAME`.
 
 ## At the end of a wave (gap 30)
 
