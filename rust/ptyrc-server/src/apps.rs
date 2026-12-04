@@ -568,6 +568,13 @@ impl Apps {
         self.changed.extend(self.of_conn(conn));
     }
 
+    /// The info of an entry changed.
+    pub fn touch_id(&mut self, id: u64) {
+        if self.entries.contains_key(&id) {
+            self.changed.insert(id);
+        }
+    }
+
     /// Set what a child declared and holds. `None`: the whole session.
     pub fn grant(&mut self, id: u64, declared: Option<(Declared, Grants)>) {
         if let Some(app) = self.entries.get_mut(&id) {

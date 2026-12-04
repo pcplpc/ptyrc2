@@ -11,6 +11,7 @@ use crate::host::Host;
 use crate::hostcolors::{Known, QUERY_BG, QUERY_FG, Replies};
 use crate::hotkey::{self, Hotkey};
 use crate::keys;
+use crate::layer::{self, AppChange, Before, How, Layer, Peer, Req, ReqId};
 use crate::lower::{self, Cut, Plan};
 use crate::mouse;
 use crate::paging;
@@ -43,7 +44,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod asks;
 mod hostfn;
-mod own;
 
 /// Upper bounds of a burst (design: "Coalescing").
 const BURST_MAX_BYTES: usize = 1 << 20;
@@ -221,7 +221,7 @@ impl Clock {
 /// the screen (`Driver::read_view`).
 type ReadView = (u32, [u16; 2]);
 
-struct Driver {
+pub(crate) struct Driver {
     cfg: Config,
     info: SessionInfo,
     clock: Clock,
@@ -269,8 +269,9 @@ struct Driver {
     pending: HashMap<Token, (ConnId, Value)>,
     /// The pending requests whose answer is cut to a degree.
     cuts: HashMap<Token, (Cut, Degree, Option<ReadView>)>,
-    /// Messages to send once the request being answered is.
-    after: Vec<(ConnId, Value)>,
+    /// Events to send once the request being answered is: connection,
+    /// topic, data.
+    after: Vec<(ConnId, String, Value)>,
     next_conn: u64,
     next_token: u64,
     repaint: bool,
@@ -310,6 +311,22 @@ struct Driver {
     hostio: Option<crate::hostio::Hostio>,
     /// `storage.set` of each app in the present second: since, count.
     writes: HashMap<u64, (Instant, u32)>,
+    /// Taken out while one of its hooks runs.
+    layer: Option<Box<dyn Layer>>,
+    /// A hook of the layer runs: what happens is queued (`lx.rs`).
+    busy: bool,
+    queued: Vec<lx::Queued>,
+    /// The union of topics was asked for while busy.
+    stale: bool,
+    next_req: u64,
+    /// The requests the layer holds: connection, request id.
+    held: HashMap<ReqId, (ConnId, Value)>,
+    /// The pending requests the layer saw: for `after` at completion.
+    asked: HashMap<Token, (ReqId, String)>,
+    /// With a layer: the process of each connection.
+    peers: HashMap<ConnId, Peer>,
+    /// The topics the layer hears itself.
+    listens: HashSet<String>,
 }
 
 /// Real time, milliseconds since the epoch.
@@ -448,8 +465,14 @@ fn bind_session(cfg: &Config) -> Result<(String, PathBuf, UnixListener), RunErro
 }
 
 /// Run a session to its end: spawn the app, serve, return how it ended.
-pub fn run(cfg: Config, mut engine: Box<dyn Engine>) -> Result<Exit, RunError> {
+/// `layer`: a policy above the driver (`layer.rs`).
+pub fn run(
+    cfg: Config,
+    mut engine: Box<dyn Engine>,
+    layer: Option<Box<dyn Layer>>,
+) -> Result<Exit, RunError> {
     let mut driver = Driver::start(cfg)?;
+    driver.layer = layer;
     let result = driver.serve(&mut engine);
     let status = driver.finish(engine.as_mut(), result.as_ref().ok().copied());
     let handoff = driver.handoff;
@@ -477,18 +500,18 @@ pub fn replay(
 
 /// The engine of a hook, borrowed or boxed (`hook!`).
 pub(crate) trait AsEngine {
-    fn engine(&self) -> &dyn Engine;
+    fn engine(&mut self) -> &mut dyn Engine;
 }
 
 impl AsEngine for dyn Engine + '_ {
-    fn engine(&self) -> &dyn Engine {
+    fn engine(&mut self) -> &mut dyn Engine {
         self
     }
 }
 
 impl AsEngine for Box<dyn Engine> {
-    fn engine(&self) -> &dyn Engine {
-        &**self
+    fn engine(&mut self) -> &mut dyn Engine {
+        &mut **self
     }
 }
 
@@ -507,14 +530,39 @@ macro_rules! hook {
             let $ctx = &mut $ctx;
             $body
         };
-        $driver.apply(fx, $crate::driver::AsEngine::engine(&*$engine));
+        $driver.apply(fx, $crate::driver::AsEngine::engine(&mut *$engine));
         value
+    }};
+}
+
+/// Run a hook of the layer with an `Lx`, then deliver what it made
+/// happen. `None`: no layer, or one of its hooks runs already.
+macro_rules! lhook {
+    ($driver:expr, $engine:expr, |$layer:ident, $lx:ident| $body:expr) => {{
+        match $driver.layer.take() {
+            None => None,
+            Some(mut $layer) => {
+                $driver.busy = true;
+                let value = {
+                    let engine = $crate::driver::AsEngine::engine(&mut *$engine);
+                    let $lx = &mut $crate::driver::Lx::new(&mut *$driver, engine);
+                    $body
+                };
+                $driver.busy = false;
+                $driver.layer = Some($layer);
+                $driver.settle($crate::driver::AsEngine::engine(&mut *$engine));
+                Some(value)
+            }
+        }
     }};
 }
 
 // After `hook!`: they use it.
 mod heir;
+mod lx;
 mod nozzle;
+mod own;
+pub use lx::Lx;
 
 impl Driver {
     fn start(cfg: Config) -> Result<Driver, RunError> {
@@ -648,6 +696,15 @@ impl Driver {
             nozzles: nozzle::Nozzles::default(),
             pointable: HashSet::new(),
             given: None,
+            layer: None,
+            busy: false,
+            queued: Vec::new(),
+            stale: false,
+            next_req: 1,
+            held: HashMap::new(),
+            asked: HashMap::new(),
+            peers: HashMap::new(),
+            listens: HashSet::new(),
         })
     }
 
@@ -726,6 +783,15 @@ impl Driver {
             nozzles: nozzle::Nozzles::default(),
             pointable: HashSet::new(),
             given: None,
+            layer: None,
+            busy: false,
+            queued: Vec::new(),
+            stale: false,
+            next_req: 1,
+            held: HashMap::new(),
+            asked: HashMap::new(),
+            peers: HashMap::new(),
+            listens: HashSet::new(),
         })
     }
 
@@ -761,7 +827,7 @@ impl Driver {
         if let Some(focus) = engine.focus() {
             // Its widget is gone with the engine.
             let data = json!({"widget": focus.widget, "released": "hidden"});
-            self.send_event(focus.conn, "input", data);
+            self.send_event(focus.conn, "input", data, engine.as_mut());
         }
         if let Some(factory) = &mut self.factory {
             *engine = factory();
@@ -774,7 +840,11 @@ impl Driver {
         let colors = self.colors.colors;
         hook!(self, engine, Duration::ZERO, |ctx| engine
             .on_host_colors(colors, ctx));
-        self.emit("size", json!({"size": [header.size.0, header.size.1]}));
+        self.emit(
+            "size",
+            json!({"size": [header.size.0, header.size.1]}),
+            engine.as_mut(),
+        );
         self.repaint = true;
     }
 
@@ -848,6 +918,7 @@ impl Driver {
             .on_host_colors(colors, ctx));
         self.ask_host_colors()?;
         self.start_apps(engine.as_mut());
+        lhook!(self, engine, |layer, lx| layer.on_start(lx));
         loop {
             if self.player.as_mut().is_some_and(Player::take_rewound) {
                 self.rewind(engine);
@@ -925,7 +996,8 @@ impl Driver {
                 let kill = self.handoff_kill.filter(|_| self.exit_status.is_none());
                 let apps = self.apps.as_ref().and_then(Apps::due);
                 let partial = self.partial.as_ref().map(|(_, at)| *at);
-                let wake = [wake, self.replies_until, due, kill, apps, partial]
+                let layer = self.layer.as_ref().and_then(|l| l.next_wake());
+                let wake = [wake, self.replies_until, due, kill, apps, partial, layer]
                     .into_iter()
                     .flatten()
                     .min();
@@ -963,6 +1035,12 @@ impl Driver {
             if ready.hostio {
                 self.host_done();
             }
+            let now = self.now();
+            let due =
+                (self.layer.as_ref()).is_some_and(|l| l.next_wake().is_some_and(|w| w <= now));
+            if ready.layer || due {
+                lhook!(self, engine, |layer, lx| layer.on_wake(lx));
+            }
             for id in ready.conns_in {
                 self.pump_conn(id, engine);
             }
@@ -987,6 +1065,7 @@ impl Driver {
             Signal,
             Listener,
             Hostio,
+            Layer,
             Conn(ConnId),
         }
         let stdin = rustix::stdio::stdin();
@@ -1011,6 +1090,11 @@ impl Driver {
         if let Some(hostio) = &self.hostio {
             srcs.push(Src::Hostio);
             fds.push(PollFd::new(hostio.fd(), PollFlags::IN));
+        }
+        let layer_fd = self.layer.as_ref().and_then(|l| l.wake_fd());
+        if let Some(fd) = &layer_fd {
+            srcs.push(Src::Layer);
+            fds.push(PollFd::new(fd, PollFlags::IN));
         }
         for (id, conn) in &self.conns {
             let mut flags = PollFlags::IN;
@@ -1046,6 +1130,7 @@ impl Driver {
                 Src::Signal => ready.signal = readable,
                 Src::Listener => ready.listener = readable,
                 Src::Hostio => ready.hostio = readable,
+                Src::Layer => ready.layer = readable,
                 Src::Conn(id) => {
                     if readable {
                         ready.conns_in.push(*id);
@@ -1192,7 +1277,7 @@ impl Driver {
     /// A move of the host mouse with no button down: a `hover` event
     /// when on a sprite, one more (`sprite` null) when it leaves the
     /// last one told.
-    fn hover(&mut self, report: mouse::Report, engine: &dyn Engine) {
+    fn hover(&mut self, report: mouse::Report, engine: &mut dyn Engine) {
         if self.host_mouse != mouse::HostMouse::Hover {
             return;
         }
@@ -1219,7 +1304,7 @@ impl Driver {
     /// written again as the app asked, or dropped when it did not. A
     /// move with no button down takes nothing from the app: a `hover`
     /// event, and the app's when it asked 1003.
-    fn sort_mouse(&mut self, bytes: &[u8], engine: &dyn Engine) -> Vec<u8> {
+    fn sort_mouse(&mut self, bytes: &[u8], engine: &mut dyn Engine) -> Vec<u8> {
         let mut out = Vec::with_capacity(bytes.len());
         let mut rest = bytes;
         while let Some(start) = mouse::find(rest) {
@@ -1231,9 +1316,13 @@ impl Driver {
                 continue;
             };
             rest = &rest[len..];
+            let taken =
+                lhook!(self, engine, |layer, lx| layer.on_pointer(report, lx)) == Some(true);
             if report.hover() {
                 self.hover(report, engine);
-                out.extend(report.encode(engine.mouse_mode()).unwrap_or_default());
+                if !taken {
+                    out.extend(report.encode(engine.mouse_mode()).unwrap_or_default());
+                }
                 continue;
             }
             // Told to an effect; taken from the program by its app's grab.
@@ -1248,9 +1337,10 @@ impl Driver {
                 })
             };
             let by_effect = self.nozzles.click(report, now, &canvas, &takes);
-            let app = |report: mouse::Report| match by_effect {
+            let mode = engine.mouse_mode();
+            let app = |report: mouse::Report| match by_effect || taken {
                 true => None,
-                false => report.encode(engine.mouse_mode()),
+                false => report.encode(mode),
             };
             if !self.topics.contains("mouse") {
                 // Listeners of `hover` only: the clicks are the app's.
@@ -1292,6 +1382,28 @@ impl Driver {
                 }
                 None => out.extend(app(report).unwrap_or_default()),
             }
+        }
+        out.extend_from_slice(rest);
+        out
+    }
+
+    /// The mouse reports of keyboard bytes, the host mouse not asked:
+    /// to the layer, and those it does not take to the program.
+    fn offer_pointer(&mut self, bytes: &[u8], engine: &mut dyn Engine) -> Vec<u8> {
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut rest = bytes;
+        while let Some(start) = mouse::find(rest) {
+            out.extend_from_slice(&rest[..start]);
+            rest = &rest[start..];
+            let Some((report, len)) = mouse::parse(rest) else {
+                out.extend_from_slice(&rest[..3]);
+                rest = &rest[3..];
+                continue;
+            };
+            if lhook!(self, engine, |layer, lx| layer.on_pointer(report, lx)) != Some(true) {
+                out.extend_from_slice(&rest[..len]);
+            }
+            rest = &rest[len..];
         }
         out.extend_from_slice(rest);
         out
@@ -1373,7 +1485,7 @@ impl Driver {
             for (name, key) in sorted.taken {
                 let data = json!({"key": name, "bytes": keys::base64_encode(&key),
                                   "grabbed": true});
-                self.send_event(conn, "input", data);
+                self.send_event(conn, "input", data, engine);
             }
             return self.forward_app(&sorted.forward, engine);
         }
@@ -1382,7 +1494,7 @@ impl Driver {
                 if !text.is_empty() {
                     let data = json!({"widget": focus.widget,
                                       "paste": String::from_utf8_lossy(text)});
-                    self.send_event(focus.conn, "input", data);
+                    self.send_event(focus.conn, "input", data, engine);
                 }
             }
             _ => self.forward_app(&paste.bytes(), engine),
@@ -1442,6 +1554,9 @@ impl Driver {
         let bytes = if self.host_mouse != mouse::HostMouse::Off {
             sorted = self.sort_mouse(bytes, engine);
             &sorted[..]
+        } else if self.layer.is_some() {
+            sorted = self.offer_pointer(bytes, engine);
+            &sorted[..]
         } else {
             bytes
         };
@@ -1453,11 +1568,11 @@ impl Driver {
                 for (name, key) in sorted.taken {
                     let data = json!({"key": name, "bytes": keys::base64_encode(&key),
                                       "grabbed": true});
-                    self.send_event(conn, "input", data);
+                    self.send_event(conn, "input", data, engine);
                 }
                 if sorted.released {
                     self.grab = None;
-                    self.send_event(conn, "input", json!({"released": "escape"}));
+                    self.send_event(conn, "input", json!({"released": "escape"}), engine);
                     self.drop_release = sorted.forward.is_empty();
                 }
                 held = sorted.forward;
@@ -1472,7 +1587,7 @@ impl Driver {
                     for (name, key) in sorted.taken {
                         let data = json!({"key": name, "bytes": keys::base64_encode(&key),
                                           "widget": focus.widget});
-                        self.send_event(focus.conn, "input", data);
+                        self.send_event(focus.conn, "input", data, engine);
                     }
                     if sorted.released || sorted.closed {
                         let now = self.now();
@@ -1677,6 +1792,7 @@ impl Driver {
             engine.on_resize(cols, rows, now, &mut out, ctx);
             ctx.emit("size", json!({"size": [cols, rows]}));
         });
+        lhook!(self, engine, |layer, lx| layer.on_resize(cols, rows, lx));
         self.host.write(&out)
     }
 
@@ -1713,6 +1829,18 @@ impl Driver {
                     None => conn.peer = peer,
                 }
             }
+            if self.layer.is_some() {
+                let peer = Peer {
+                    pid: cred.map(|c| c.pid.as_raw_nonzero().get() as u32),
+                    uid: cred.map(|c| c.uid.as_raw()),
+                };
+                self.peers.insert(id, peer);
+                if let Some(layer) = &self.layer {
+                    hello["layer"] = json!(layer.name());
+                }
+                lhook!(self, engine, |layer, lx| layer
+                    .on_hello(id, peer, &mut hello, lx));
+            }
             conn.send(&event("hello", hello));
             let paused = conn.paused;
             self.conns.insert(id, conn);
@@ -1741,15 +1869,15 @@ impl Driver {
             };
             let Request {
                 id: request_id,
-                method,
+                mut method,
                 params,
             } = request;
-            let answer = self.dispatch(id, &method, params, engine, false);
+            let asked = self.request(id, &mut method, params, engine, false);
             if let Some(conn) = self.conns.get_mut(&id) {
                 conn.asked = true;
             }
-            match answer {
-                Some(result) => {
+            match asked {
+                Asked::Done(result) => {
                     // A token not known: answered, then closed.
                     let refused = method == "auth"
                         && matches!(&result, Err(e) if e.code == ErrorCode::Denied);
@@ -1757,16 +1885,17 @@ impl Driver {
                     if let Some(conn) = self.conns.get_mut(&id).filter(|_| refused) {
                         conn.dead = true;
                     }
-                    for (to, message) in std::mem::take(&mut self.after) {
-                        if let Some(conn) = self.conns.get_mut(&to) {
-                            conn.send(&message);
-                        }
+                    for (to, topic, data) in std::mem::take(&mut self.after) {
+                        self.tell(to, &topic, data, How::Snapshot, engine);
                     }
                 }
-                None => {
+                Asked::Pending => {
                     // The engine holds the token allocated last.
                     self.pending
                         .insert(Token(self.next_token - 1), (id, request_id));
+                }
+                Asked::Held(held) => {
+                    self.held.insert(held, (id, request_id));
                 }
             }
         }
@@ -1775,6 +1904,80 @@ impl Driver {
     fn respond(&mut self, conn: ConnId, id: &Value, result: Result<Value, RpcError>) {
         if let Some(conn) = self.conns.get_mut(&conn) {
             conn.send(&response(id, result));
+        }
+    }
+
+    /// A request through the layer: `before`, the driver, `after`.
+    fn request(
+        &mut self,
+        conn: ConnId,
+        method: &mut String,
+        mut params: Value,
+        engine: &mut dyn Engine,
+        in_batch: bool,
+    ) -> Asked {
+        if self.layer.is_none() {
+            return match self.dispatch(conn, method, params, engine, in_batch) {
+                Some(answer) => Asked::Done(answer),
+                None => Asked::Pending,
+            };
+        }
+        let id = ReqId(self.next_req);
+        self.next_req += 1;
+        let first = !in_batch && self.conns.get(&conn).is_some_and(|c| !c.asked);
+        let before = lhook!(self, engine, |layer, lx| {
+            let mut req = Req {
+                conn,
+                id,
+                method: &mut *method,
+                params: &mut params,
+                in_batch,
+                first,
+            };
+            layer.before(&mut req, lx)
+        });
+        let mut answer = match before.unwrap_or(Before::Pass) {
+            Before::Pass => match self.dispatch(conn, method, params, engine, in_batch) {
+                Some(answer) => answer,
+                None => {
+                    let token = Token(self.next_token - 1);
+                    self.asked.insert(token, (id, method.clone()));
+                    return Asked::Pending;
+                }
+            },
+            Before::Answer(answer) => answer,
+            Before::Hold if in_batch => Err(RpcError::new(
+                ErrorCode::BadRequest,
+                format!("{method}: held, not allowed in a batch"),
+            )),
+            Before::Hold => return Asked::Held(id),
+        };
+        lhook!(self, engine, |layer, lx| layer.after(
+            conn,
+            id,
+            method,
+            &mut answer,
+            lx
+        ));
+        Asked::Done(answer)
+    }
+
+    /// Deliver what a hook of the layer made happen.
+    fn settle(&mut self, engine: &mut dyn Engine) {
+        while !self.queued.is_empty() {
+            for queued in std::mem::take(&mut self.queued) {
+                match queued {
+                    lx::Queued::Fx(fx) => self.apply(fx, engine),
+                    lx::Queued::Emit(topic, data) => self.emit(&topic, data, engine),
+                    lx::Queued::Tell(conn, topic, data, how) => {
+                        self.tell(conn, &topic, data, how, engine)
+                    }
+                }
+            }
+        }
+        if std::mem::take(&mut self.stale) {
+            self.refresh_topics();
+            self.sync_host_mouse(engine);
         }
     }
 
@@ -2197,8 +2400,8 @@ impl Driver {
                     Some((degree, _, _)) => lower::event(topic, data, *degree),
                     None => data,
                 });
-                let events = state.map(|data| event(topic, data));
-                self.after.extend(events.map(|message| (conn, message)));
+                self.after
+                    .extend(state.map(|data| (conn, topic.clone(), data)));
             }
         }
         if let Some(apps) = self
@@ -2306,7 +2509,7 @@ impl Driver {
         // its sprites along, told; another is told.
         if !self.move_surface(id, frame, engine) {
             for mover in movers {
-                self.send_move(mover, frame);
+                self.send_move(mover, frame, engine);
             }
         }
         Ok(json!({"app": self.app_info(id, Some(conn), engine), "frame": frame}))
@@ -2365,7 +2568,7 @@ impl Driver {
     }
 
     /// Topic `apps`: the entries that changed, those that left.
-    fn flush_apps(&mut self, engine: &dyn Engine) {
+    fn flush_apps(&mut self, engine: &mut dyn Engine) {
         let now = self.now();
         let Some(apps) = &mut self.apps else {
             return;
@@ -2381,13 +2584,20 @@ impl Driver {
             return;
         };
         self.hotkey_app.take_if(|id| apps.get(*id).is_none());
+        if self.layer.is_some() {
+            let changes = (changed.iter().map(|id| (*id, AppChange::Changed)))
+                .chain(gone.iter().map(|id| (*id, AppChange::Gone)));
+            for (id, change) in changes {
+                lhook!(self, engine, |layer, lx| layer.on_app(id, change, lx));
+            }
+        }
         if !self.topics.contains("apps") {
             return;
         }
         let changed = changed.iter();
         infos.extend(changed.filter_map(|id| self.app_info(*id, None, engine)));
         for info in infos {
-            self.emit("apps", info);
+            self.emit("apps", info, engine);
         }
     }
 
@@ -2775,7 +2985,7 @@ impl Driver {
                         Some(degree) => lower::event(&topic, data, degree),
                         None => data,
                     };
-                    self.send_event(id, &topic, data);
+                    self.tell(id, &topic, data, How::Resume, engine);
                 }
             }
         }
@@ -2800,18 +3010,27 @@ impl Driver {
     }
 
     fn refresh_topics(&mut self) {
+        if self.busy {
+            // `hears` is asked once the hook returns.
+            self.stale = true;
+            return;
+        }
         // The topics heard: one an app does not hold wakes nothing.
         let apps = self.apps.as_ref();
         let mut heard = HashSet::new();
+        let layer = self.layer.as_deref();
         for (id, conn) in &self.conns {
             let topics = conn.topics.iter();
             let mouse = |t: &&String| self.asks_host_mouse(*id, conn, t);
+            let hears = |t: &&String| layer.is_none_or(|l| l.hears(*id, t));
             heard.extend(
                 (topics.filter(|t| ear(apps, conn, t) != Ear::Deaf))
                     .filter(mouse)
+                    .filter(hears)
                     .cloned(),
             );
         }
+        heard.extend(self.listens.iter().cloned());
         // A surface on a frame, widgets on a pane, follow their pane: the
         // driver hears `frames`.
         let follows = (apps.iter().flat_map(|apps| apps.iter())).any(|app| {
@@ -3131,9 +3350,14 @@ impl Driver {
         let mut results = Vec::with_capacity(calls.len());
         for call in calls {
             let result = match serde_json::from_value::<Request>(call) {
-                Ok(call) => self
-                    .dispatch(conn, &call.method, call.params, engine, true)
-                    .expect("no pending reply in a batch"),
+                Ok(mut call) => {
+                    match self.request(conn, &mut call.method, call.params, engine, true) {
+                        Asked::Done(answer) => answer,
+                        Asked::Pending | Asked::Held(_) => {
+                            unreachable!("no pending reply in a batch")
+                        }
+                    }
+                }
                 Err(e) => Err(RpcError::new(ErrorCode::BadRequest, e.to_string())),
             };
             results.push(match result {
@@ -3147,19 +3371,24 @@ impl Driver {
     }
 
     /// Apply what an engine hook asked for.
-    fn apply(&mut self, fx: Effects, engine: &dyn Engine) {
+    fn apply(&mut self, fx: Effects, engine: &mut dyn Engine) {
+        if self.busy {
+            self.queued.push(lx::Queued::Fx(fx));
+            return;
+        }
         self.pty_queue.extend(fx.pty_input);
         self.repaint |= fx.repaint;
         for (topic, data) in fx.events {
-            self.emit(&topic, data);
+            self.emit(&topic, data, engine);
         }
         for (conn, topic, data) in fx.direct {
-            self.send_event(conn, &topic, data);
+            self.send_event(conn, &topic, data, engine);
         }
         for (token, result) in fx.completions {
             let cut = self.cuts.remove(&token);
+            let asked = self.asked.remove(&token);
             if let Some((conn, id)) = self.pending.remove(&token) {
-                let result = match cut {
+                let mut result = match cut {
                     Some((cut, degree, view)) => result
                         .map(|value| {
                             let mut value = cut.apply(value, degree);
@@ -3181,14 +3410,42 @@ impl Driver {
                         .map_err(lower::scrub),
                     None => result,
                 };
+                if let Some((req, method)) = asked {
+                    lhook!(self, engine, |layer, lx| layer.after(
+                        conn,
+                        req,
+                        &method,
+                        &mut result,
+                        lx
+                    ));
+                }
                 self.respond(conn, &id, result);
             }
         }
     }
 
     /// An event for one client, subscribed or not.
-    fn send_event(&mut self, conn: ConnId, topic: &str, data: Value) {
-        if let Some(conn) = self.conns.get_mut(&conn).filter(|c| !c.paused) {
+    fn send_event(&mut self, conn: ConnId, topic: &str, data: Value, engine: &mut dyn Engine) {
+        self.tell(conn, topic, data, How::Direct, engine);
+    }
+
+    /// Send an event to one connection, through the layer's `on_event`.
+    /// Every path but `emit` comes here. A paused connection gets
+    /// snapshots only.
+    fn tell(&mut self, conn: ConnId, topic: &str, data: Value, how: How, engine: &mut dyn Engine) {
+        if self.busy {
+            (self.queued).push(lx::Queued::Tell(conn, topic.to_string(), data, how));
+            return;
+        }
+        let ear = lhook!(self, engine, |layer, lx| layer
+            .on_event(conn, topic, &data, how, lx));
+        let data = match ear {
+            None | Some(layer::Ear::Whole) => data,
+            Some(layer::Ear::Cut(data)) => data,
+            Some(layer::Ear::Deaf) => return,
+        };
+        let told = |c: &&mut Conn| !c.paused || how == How::Snapshot;
+        if let Some(conn) = self.conns.get_mut(&conn).filter(told) {
             conn.send(&event(topic, data));
         }
     }
@@ -3207,12 +3464,38 @@ impl Driver {
         }))
     }
 
-    fn emit(&mut self, topic: &str, data: Value) {
+    /// An event on a topic, to each connection that subscribed to it.
+    fn emit(&mut self, topic: &str, data: Value, engine: &mut dyn Engine) {
+        if self.busy {
+            (self.queued).push(lx::Queued::Emit(topic.to_string(), data));
+            return;
+        }
         if topic == "frames" {
             self.follow.seen = Some(data.clone());
+            lhook!(self, engine, |layer, lx| layer.on_frames(&data, lx));
         }
         if !self.topics.contains(topic) {
             return;
+        }
+        // The layer's ear of each reader, before the driver's.
+        let mut ears = HashMap::new();
+        if self.layer.is_some() {
+            let readers = (self.conns.iter())
+                .filter(|(_, c)| c.topics.contains(topic) && !c.paused)
+                .map(|(id, _)| *id)
+                .collect::<Vec<_>>();
+            for id in readers {
+                let ear = lhook!(self, engine, |layer, lx| layer.on_event(
+                    id,
+                    topic,
+                    &data,
+                    How::Topic,
+                    lx
+                ));
+                if let Some(ear) = ear.filter(|ear| *ear != layer::Ear::Whole) {
+                    ears.insert(id, ear);
+                }
+            }
         }
         let mut widget = HashMap::new();
         if topic == "widgets" {
@@ -3230,6 +3513,14 @@ impl Driver {
         let apps = self.apps.as_ref();
         let reads = |c: &(&ConnId, &mut Conn)| c.1.topics.contains(topic) && !c.1.paused;
         for (id, conn) in self.conns.iter_mut().filter(reads) {
+            match ears.remove(id) {
+                Some(layer::Ear::Cut(told)) => {
+                    conn.send(&event(topic, told));
+                    continue;
+                }
+                Some(_) => continue,
+                None => {}
+            }
             match widget.remove(id) {
                 Some(Some(told)) => {
                     conn.send(&event(topic, told));
@@ -3275,6 +3566,13 @@ impl Driver {
             self.sync_host_mouse(engine);
             hook!(self, engine, self.now(), |ctx| engine
                 .on_disconnect(id, ctx));
+            if self.layer.is_some() {
+                self.held.retain(|_, (conn, _)| *conn != id);
+                self.asked
+                    .retain(|token, _| self.pending.contains_key(token));
+                self.peers.remove(&id);
+                lhook!(self, engine, |layer, lx| layer.on_disconnect(id, lx));
+            }
         }
     }
 
@@ -3295,8 +3593,10 @@ impl Driver {
         hook!(self, engine, self.now(), |ctx| engine
             .on_exit(&mut out, ctx));
         let _ = self.host.write(&out);
-        self.emit("exit", json!({"status": status}));
-        let pending: Vec<(ConnId, Value)> = self.pending.drain().map(|(_, v)| v).collect();
+        self.emit("exit", json!({"status": status}), engine);
+        let held = self.held.drain().map(|(_, v)| v);
+        let pending: Vec<(ConnId, Value)> =
+            (self.pending.drain().map(|(_, v)| v)).chain(held).collect();
         for (conn, id) in pending {
             self.respond(
                 conn,
@@ -3339,6 +3639,15 @@ fn ear(apps: Option<&Apps>, conn: &Conn, topic: &str) -> Ear {
     }
 }
 
+/// What became of a request.
+enum Asked {
+    Done(Result<Value, RpcError>),
+    /// The engine holds the token allocated last.
+    Pending,
+    /// The layer holds it.
+    Held(ReqId),
+}
+
 /// What `wait` found ready.
 #[derive(Default)]
 struct Ready {
@@ -3348,6 +3657,7 @@ struct Ready {
     signal: bool,
     listener: bool,
     hostio: bool,
+    layer: bool,
     conns_in: Vec<ConnId>,
     conns_out: Vec<ConnId>,
 }

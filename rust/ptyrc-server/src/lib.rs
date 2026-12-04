@@ -23,6 +23,7 @@ pub mod hostcolors;
 mod hostio;
 mod hotkey;
 pub mod keys;
+pub mod layer;
 mod lower;
 pub mod mouse;
 mod paging;
@@ -43,6 +44,7 @@ use ptyrc_core::zone;
 
 pub use driver::{Config, Exit, replay, run};
 pub use engine::{ConnId, Ctx, Engine, Owned, PassThrough, Reply, SessionInfo, Token};
+pub use layer::{AppChange, Before, Ear, Hit, How, Layer, Lx, Peer, Req, ReqId};
 pub use player::Replay;
 pub use record::Tape;
 pub use screen::ScreenEngine;

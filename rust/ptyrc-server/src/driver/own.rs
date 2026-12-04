@@ -10,6 +10,7 @@ use super::Driver;
 use crate::apps::Given;
 use crate::engine::{ConnId, Engine};
 use crate::grants::{self, Degree, Permission, Surface};
+use crate::layer::How;
 use ptyrc_proto::{ErrorCode, RpcError};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -467,13 +468,12 @@ impl Driver {
     fn pointer_told(
         &self,
         conn: ConnId,
-        topic: &str,
         data: &Value,
         own: bool,
         engine: &dyn Engine,
     ) -> Option<Value> {
         let Some(app) = self.own(conn).filter(|app| app.degree < Degree::Shape) else {
-            return Some(ptyrc_proto::envelope::event(topic, data.clone()));
+            return Some(data.clone());
         };
         let mut told = data.clone();
         if app.widget_cells() {
@@ -481,8 +481,7 @@ impl Driver {
                 .filter(|(owner, ..)| app.conns.contains(&ConnId(*owner)))
                 .map(|(_, sprite, corner)| (sprite, corner))
                 .collect();
-            return ptyrc_rules::lower::in_widget(&mut told, own, &placed)
-                .then(|| ptyrc_proto::envelope::event(topic, told));
+            return ptyrc_rules::lower::in_widget(&mut told, own, &placed).then_some(told);
         }
         let origin = |f: u64| Some(engine.view_of(u32::try_from(f).ok()?)?.1);
         ptyrc_rules::lower::unscrolled(&mut told, &origin);
@@ -490,7 +489,7 @@ impl Driver {
             let view = app.read().and_then(|frame| engine.view_of(frame));
             ptyrc_rules::lower::on_surface(&mut told, view.map_or([0, 0], |(at, _)| at));
         }
-        Some(ptyrc_proto::envelope::event(topic, told))
+        Some(told)
     }
 
     /// `topic` of a report on a sprite, or of a leave (no `owner`), to
@@ -502,7 +501,7 @@ impl Driver {
         topic: &str,
         data: Value,
         also: &BTreeSet<ConnId>,
-        engine: &dyn Engine,
+        engine: &mut dyn Engine,
     ) -> bool {
         let mut bare = data.clone();
         if let Some(object) = bare.as_object_mut() {
@@ -517,20 +516,27 @@ impl Driver {
         let mut taken = false;
         let mut heard = BTreeSet::new();
         for id in listeners {
+            let hit = lhook!(self, engine, |layer, lx| layer.on_hit(id, topic, &data, lx));
+            if let Some(Some(hit)) = hit {
+                taken |= hit.takes;
+                if let Some(told) = hit.told {
+                    heard.insert(id);
+                    self.tell(id, topic, told, How::Topic, engine);
+                }
+                continue;
+            }
             let (hears, takes) = self.pointer_heard(id, topic, &data);
             if !hears && !also.contains(&id) {
                 continue;
             }
             let own = (owner.zip(self.own(id)))
                 .is_some_and(|(o, app)| widget && app.conns.contains(&ConnId(o)));
-            let Some(told) = self.pointer_told(id, topic, &bare, own, engine) else {
+            let Some(told) = self.pointer_told(id, &bare, own, engine) else {
                 continue;
             };
             heard.insert(id);
             taken |= hears && takes;
-            if let Some(conn) = self.conns.get_mut(&id) {
-                conn.send(&told);
-            }
+            self.tell(id, topic, told, How::Topic, engine);
         }
         if topic == "hover" {
             self.hover_heard = heard;

@@ -404,7 +404,7 @@ fn wrap(args: Wrap) -> Result<ExitCode, Fail> {
         ..Default::default()
     };
     let _ = server.set_option(&session, OPTION, &name);
-    let result = ptyrc_server::run(config, plugins::engine(false, true));
+    let result = ptyrc_server::run(config, plugins::engine(false, true), None);
     if server.option(&session, OPTION).as_deref() == Some(&name) {
         server.unset_option(&session, OPTION);
     }

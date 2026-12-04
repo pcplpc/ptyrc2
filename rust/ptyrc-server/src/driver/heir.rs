@@ -163,10 +163,10 @@ impl Driver {
 
     /// The event `move` to `conn`: the frame `to`; 0 below `layout`, the
     /// one frame such an app knows (as `frame.get`, `draw.list`).
-    pub(super) fn send_move(&mut self, conn: ConnId, to: u32) {
+    pub(super) fn send_move(&mut self, conn: ConnId, to: u32, engine: &mut dyn Engine) {
         let blind = self.own(conn).is_some_and(|o| o.degree < Degree::Layout);
         let frame = if blind { 0 } else { to };
-        self.send_event(conn, "move", json!({"frame": frame}));
+        self.send_event(conn, "move", json!({"frame": frame}), engine);
     }
 
     /// `app.move` by the user: as `give_frame`, its sprites going along
@@ -235,10 +235,10 @@ impl Driver {
             let topics = self.conns.get(&conn).map(|c| c.topics.clone());
             let topics = topics.unwrap_or_default();
             if topics.contains("move") {
-                self.send_move(conn, to);
+                self.send_move(conn, to, engine);
             }
             if topics.contains("size") {
-                self.send_event(conn, "size", size.clone());
+                self.send_event(conn, "size", size.clone(), engine);
             }
         }
         self.repaint = true;
