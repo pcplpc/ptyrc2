@@ -4,7 +4,7 @@
 //! Recognised from the screen alone: the ruler (`12,5  Top`), the mode line
 //! (`-- INSERT --`), the `~` filler rows.
 
-use ptyrc_core::plugin::{Chrome, PaneView, TuiSupport, ViewHint};
+use ptyrc_core::plugin::{Chrome, PaneView, TuiSupport, ViewHint, row_text};
 use ptyrc_vt::{Attrs, Color};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -18,15 +18,6 @@ static MODE: LazyLock<Regex> = LazyLock::new(|| {
 static GUTTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(\d+) ").unwrap());
 
 pub struct Vim;
-
-/// Text of a screen row over the columns of the pane.
-fn screen_row(pane: &PaneView, y: u16) -> String {
-    (pane.rect.x..pane.rect.right())
-        .map(|x| pane.grid.cell(x, y))
-        .filter(|c| c.width != 0)
-        .map(|c| c.text.as_str())
-        .collect()
-}
 
 /// Share of the cells of a pane row that are highlighted: inverse,
 /// underlined or on a coloured background.
@@ -61,7 +52,7 @@ fn status_below(pane: &PaneView) -> Option<String> {
     if y >= pane.grid.rows() {
         return None;
     }
-    let text = screen_row(pane, y);
+    let text = row_text(pane.grid, pane.rect, y);
     RULER.is_match(text.trim_end()).then_some(text)
 }
 

@@ -7,7 +7,7 @@
 //! of the table, not a bar. The two panes are keyed: a refresh that
 //! rewrites them whole leaves their frames in place.
 
-use ptyrc_core::plugin::{Chrome, PaneView, TuiSupport, Tuning};
+use ptyrc_core::plugin::{Chrome, PaneView, TuiSupport, Tuning, row_text as text};
 use ptyrc_vt::{Color, Grid, Rect};
 
 pub struct Htop;
@@ -17,14 +17,6 @@ struct Look {
     area: Rect,
     /// Screen row of the table header.
     header: u16,
-}
-
-fn text(grid: &Grid, area: Rect, y: u16) -> String {
-    (area.x..area.right())
-        .map(|x| grid.cell(x, y))
-        .filter(|c| c.width != 0)
-        .map(|c| c.text.as_str())
-        .collect()
 }
 
 /// A row of the area with no cell on the default background.
