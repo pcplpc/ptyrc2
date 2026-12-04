@@ -5,7 +5,7 @@
 //! its sha256 (the revision), then by [`crate::tree::check`] (the
 //! caller's), as a git tree.
 
-use crate::build::{BOUNDS, imports};
+use crate::build::{BOUNDS, IMPORT, imports};
 use crate::error::{Error, ErrorKind, Result};
 use crate::git::is_oid;
 use crate::origin::Origin;
@@ -53,12 +53,14 @@ pub fn fetch_module(base: &str, rev: &str, sha256: &str) -> Result<Vec<u8>> {
         ))
         .with_hint("ptyrc store sync, then again; or build it here, with rustc"));
     }
-    if let Some((m, n)) = imports(&r.body)?.into_iter().find(|(m, _)| m != "ptyrc") {
+    if let Some((m, n)) = imports(&r.body)?.into_iter().find(|(m, _)| m != IMPORT) {
         return Err(Error::new(
             ErrorKind::Build,
             format!("{base}: the module of {rev} imports {m}.{n}"),
         )
-        .with_hint("imports of `ptyrc` only; build it here, with rustc"));
+        .with_hint(format!(
+            "imports of `{IMPORT}` only; build it here, with rustc"
+        )));
     }
     Ok(r.body)
 }

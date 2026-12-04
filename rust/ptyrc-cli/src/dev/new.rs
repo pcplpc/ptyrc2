@@ -3,6 +3,7 @@
 
 use crate::Fail;
 use crate::store::io_text;
+use ptyrc_store::manifest::MANIFEST;
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
@@ -41,7 +42,7 @@ const COMMON: &[File] = &[
 
 const SCRIPT: &[File] = &[
     (
-        "ptyrc-app.toml",
+        MANIFEST,
         include_str!("../../../../sdk/template/script/ptyrc-app.toml"),
         false,
     ),
@@ -69,7 +70,7 @@ const SCRIPT: &[File] = &[
 
 const RUST: &[File] = &[
     (
-        "ptyrc-app.toml",
+        MANIFEST,
         include_str!("../../../../sdk/template/rust/ptyrc-app.toml"),
         false,
     ),

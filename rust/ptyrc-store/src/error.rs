@@ -6,7 +6,7 @@ use std::fmt;
 /// Where an error arose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
-    /// `ptyrc-app.toml`: syntax, a key, a value.
+    /// The manifest ([`crate::manifest::MANIFEST`]): syntax, a key, a value.
     Manifest,
     /// An origin or a `@REF`.
     Origin,

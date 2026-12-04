@@ -4,7 +4,7 @@
 /// The ABI version.
 pub const ABI: u32 = 1;
 /// The only module a guest imports from.
-pub const MODULE: &str = "ptyrc";
+pub use ptyrc_store::build::IMPORT as MODULE;
 /// Bytes of a canvas cell.
 pub const CELL: usize = 16;
 /// Shortest tick period, ms (30 Hz).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `ptyrc-app.toml`: parsed and validated. See `plan/store-model.md`,
+//! The manifest, [`MANIFEST`]: parsed and validated. See `plan/store-model.md`,
 //! "Manifest".
 
 use std::ops::Range;

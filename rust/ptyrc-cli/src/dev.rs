@@ -392,12 +392,12 @@ fn is_dir(dir: &Path) -> Result<(), Fail> {
         Ok(m) if m.is_dir() => Ok(()),
         Ok(_) => Err(Fail::usage(
             format!("{}: not a directory", dir.display()),
-            "the app's directory, holding ptyrc-app.toml",
+            format!("the app's directory, holding {MANIFEST}"),
         )),
         Err(e) => Err(Fail {
             status: 4,
             message: format!("{}: {}", dir.display(), io_text(&e)),
-            hint: Some("the app's directory, holding ptyrc-app.toml".into()),
+            hint: Some(format!("the app's directory, holding {MANIFEST}")),
         }),
     }
 }

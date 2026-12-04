@@ -337,7 +337,11 @@ pub fn install_built(
     if !todos.is_empty() {
         return Err(Error::new(
             ErrorKind::Install,
-            format!("ptyrc-app.toml: TODO left in {}", todos.join(", ")),
+            format!(
+                "{}: TODO left in {}",
+                crate::manifest::MANIFEST,
+                todos.join(", ")
+            ),
         )
         .with_hint("the author writes them; ptyrc dev check names them"));
     }

@@ -54,7 +54,8 @@ impl fmt::Display for Error {
             }
             Error::Import(m) => write!(
                 f,
-                "{name}: {m}: a guest imports from the module `ptyrc` alone"
+                "{name}: {m}: a guest imports from the module `{}` alone",
+                crate::abi::MODULE
             ),
             Error::Export(m) => write!(f, "{name}: {m}"),
             Error::Memory => write!(f, "{name}: more than the limit at the start"),

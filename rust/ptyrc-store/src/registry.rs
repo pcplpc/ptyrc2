@@ -120,7 +120,9 @@ impl Pointer {
                 .unwrap_or(1);
             reg_err(
                 format!("{name}:{line}: {}", e.message().trim()),
-                "origin = \"https://...\", manifest = \"ptyrc-app.toml\", [[version]] commit, tier",
+                format!(
+                    "origin = \"https://...\", manifest = \"{MANIFEST}\", [[version]] commit, tier"
+                ),
             )
         })?;
         p.origin()?;

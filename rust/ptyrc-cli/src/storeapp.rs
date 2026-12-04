@@ -5,7 +5,7 @@
 
 use crate::manage::catalog::{self, Kind, Opt};
 use crate::{Common, Fail};
-use ptyrc_store::manifest;
+use ptyrc_store::manifest::{self, MANIFEST};
 use ptyrc_store::options::{self, OptionType};
 use ptyrc_store::shipped::{self, Shipped};
 use ptyrc_store::{Dirs, Installed, install};
@@ -14,8 +14,6 @@ use serde_json::Value;
 use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
-
-const MANIFEST: &str = "ptyrc-app.toml";
 
 /// An installed or shipped app and its manifest.
 pub struct StoreApp {

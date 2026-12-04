@@ -131,9 +131,10 @@ fn refused(name: &str, e: ptyrc_store::Error) -> Fail {
                 "{name}: refused ({}): the name is someone else's, or its token is on another machine",
                 e.message
             ),
-            hint: Some(
-                "another [app] id in ptyrc-app.toml; or --token TOKEN, from the tokens.toml of the first push".into(),
-            ),
+            hint: Some(format!(
+                "another [app] id in {}; or --token TOKEN, from the tokens.toml of the first push",
+                ptyrc_store::manifest::MANIFEST
+            )),
         };
     }
     Fail::from(e)

@@ -13,7 +13,7 @@
 //! read the two sources; write `out/`, `tmp/`; no TCP, no abstract
 //! socket, no signal out. Bounds: the time of both runs, the address
 //! space and the size of a file written by each, the module. The
-//! module imports from `ptyrc` only. One build at a time in a work
+//! module imports from [`IMPORT`] only. One build at a time in a work
 //! directory: the caller's, by [`lock`] (`ptyrc dev`, a shipped app)
 //! or the store's lock (an install).
 
@@ -30,6 +30,9 @@ use crate::manifest::Entry;
 use crate::tree::{Checked, Tree};
 
 pub use scan::{MODULE, RULE, VENDORED, sources};
+
+/// The only module a guest imports from (ABI 1 of `ptyrc-box`).
+pub const IMPORT: &str = "ptyrc";
 
 /// The target of every Rust store app.
 pub const TARGET: &str = "wasm32-unknown-unknown";
@@ -411,9 +414,9 @@ pub fn build(
         .with_hint("a smaller module: less static data; assets/ for files"));
     }
     let wasm = std::fs::read(&module).map_err(|e| Error::io(module.display(), e))?;
-    if let Some(bad) = imports(&wasm)?.into_iter().find(|(m, _)| m != "ptyrc") {
+    if let Some(bad) = imports(&wasm)?.into_iter().find(|(m, _)| m != IMPORT) {
         return Err(err(format!(
-            "{MODULE}: imports {}.{}: from a module other than ptyrc",
+            "{MODULE}: imports {}.{}: from a module other than {IMPORT}",
             bad.0, bad.1
         ))
         .with_hint("no extern block of your own; ptyrc-app's functions only"));
@@ -947,13 +950,13 @@ mod tests {
 
     #[test]
     fn imports_read() {
-        // (import "ptyrc" "log" (func)) (import "env" "m" (memory 1 2))
+        // (import IMPORT "log" (func)) (import "env" "m" (memory 1 2))
         let mut m = b"\0asm\x01\0\0\0".to_vec();
         m.extend([1, 4, 1, 0x60, 0, 0]);
         let body = [
             &[2u8][..],
-            &[5],
-            b"ptyrc",
+            &[IMPORT.len() as u8],
+            IMPORT.as_bytes(),
             &[3],
             b"log",
             &[0, 0],
@@ -970,7 +973,7 @@ mod tests {
         let got = imports(&m).unwrap();
         assert_eq!(
             got,
-            [("ptyrc".into(), "log".into()), ("env".into(), "m".into())]
+            [(IMPORT.into(), "log".into()), ("env".into(), "m".into())]
         );
         assert!(imports(b"\0asm\x01\0\0\0\x02\x05").is_err());
         assert!(imports(b"junk").is_err());
