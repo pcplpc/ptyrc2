@@ -1,5 +1,7 @@
 # Plan documents
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 A map of `plan/`: what each document is, what it is authoritative for,
 and how the documents relate to the code and to each other. Read it to
 know which file settles a question and which is only history.

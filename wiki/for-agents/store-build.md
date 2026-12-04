@@ -1,5 +1,7 @@
 # Store build: tree check, Rust build, archive
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How an app tree is validated (`tree`), how a Rust app becomes
 `app.wasm` with `rustc` alone under an OS profile (`build`,
 `build/scan`), and how a tree is packed and read as a deterministic

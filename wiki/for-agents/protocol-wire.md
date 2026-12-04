@@ -1,5 +1,7 @@
 # Protocol: the wire
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How a client talks to a driver: the socket, the framing, the three message shapes, the handshake, sessions, error objects. The crate `ptyrc-proto` holds the shared definitions and a blocking Rust client; the driver's side is `ptyrc-server/src/conn.rs` and the dispatch in `driver.rs`.
 
 Sources: `rust/ptyrc-proto/src/{lib,framing,envelope,session,client,suggest}.rs`, `rust/ptyrc-server/src/conn.rs`, `rust/ptyrc-server/src/driver.rs` (`bind_session`, `accept`, `pump_conn`, `dispatch`, `dispatch_checked`, `answer`, `batch`, `apply`, `emit`, `finish`), `rust/ptyrc-server/src/hints.rs`, `plan/design.md` ("Protocol").

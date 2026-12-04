@@ -1,5 +1,7 @@
 # Screen pipeline
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ScreenEngine` (`screen.rs`) is the engine that turns the program's
 output into what the host terminal shows. App bytes reach the host
 unmodified; while sprites are up, the engine follows each burst with a

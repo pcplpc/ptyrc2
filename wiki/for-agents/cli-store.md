@@ -1,5 +1,7 @@
 # Store commands (CLI side)
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc store` installs, updates, lists and removes store apps; `ptyrc
 app ID|ORIGIN` and the menu of `ptyrc manage` start them. This page
 describes the CLI layer: verbs, arguments, outputs, statuses and the

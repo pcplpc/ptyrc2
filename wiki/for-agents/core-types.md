@@ -1,5 +1,7 @@
 # Core types
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The seam between the frames and the scene in `ptyrc-core`: ids, frame
 coordinates, frame selectors, the `Surfaces` trait the scene reads
 frames through, text queries, placement preferences. Also `shape.rs`,

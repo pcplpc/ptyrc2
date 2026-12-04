@@ -1,5 +1,7 @@
 # Raw and extended frames
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The raw frame is the screen as it is. An extended frame is the
 per-pane tracker: a sparse buffer of remembered lines addressed by
 `i64` frame rows, plus the view (the rows on screen) and its origin.

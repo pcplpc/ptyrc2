@@ -1,5 +1,7 @@
 # Layers and composition
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How sprites become cells and how those cells meet the wrapped program's
 screen. The app is layer 0; sprites on negative layers are behind its
 text, on positive layers in front. Composition takes the app grid and

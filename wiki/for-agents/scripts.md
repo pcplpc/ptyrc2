@@ -1,5 +1,7 @@
 # Scripts
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Every file of `scripts/`: install, demos, end-to-end checks, the
 benchmark, tape recording, and three small Python pilots. What each
 does, its arguments, the binary it runs and what it needs.

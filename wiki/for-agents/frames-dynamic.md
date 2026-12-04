@@ -1,5 +1,7 @@
 # Dynamic frames
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The dynamic frame layer segments the screen into panes (tmux panes,
 vim windows, boxes, panels, bars), keeps a layout with a debounce,
 gives each pane a frame with an extended-frame tracker, and keeps frame

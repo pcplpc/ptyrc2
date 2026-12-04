@@ -1,5 +1,7 @@
 # Python `Pilot` API
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc.pilot` holds `Pilot`, the blocking client of one driver session,
 and its handles `Frame` and `Sprite`, the value types `Match` and
 `Cursor`, `sprite_spec` (the wire form of a sprite) and `find_binary`.

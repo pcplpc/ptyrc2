@@ -1,5 +1,7 @@
 # Scene spec (wire form of sprites)
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The declarative description of a sprite as clients send it (`draw.*`
 requests) and as the driver reports it (`draw.list`): serde types in
 `ptyrc-core`, JSON on the wire. This page lists every field, its default

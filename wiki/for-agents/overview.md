@@ -1,5 +1,7 @@
 # Overview
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 ptyrc2, the pty remote controller: a driver wraps a terminal program in a
 pseudo-terminal, keeps a model of its screen, draws on top of it without
 disturbing it, and serves a socket protocol through which other programs

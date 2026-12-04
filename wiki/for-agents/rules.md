@@ -1,5 +1,7 @@
 # ptyrc-rules: permissions, lowering, nozzle, surface
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The rules applied to a store app's requests, in one copy shared by the
 driver (`ptyrc-server`) and the headless runner (`ptyrc-box`): what
 each permission opens (`grants`), how an answer is cut to the degree

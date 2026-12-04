@@ -1,5 +1,7 @@
 # Modal widgets, asking and focus (core side)
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Three related behaviours of widgets: a **modal** widget must be seen
 (placed over the text when no room takes it); a widget may **ask** for
 the host keyboard; the user may **focus** one asking widget, which is

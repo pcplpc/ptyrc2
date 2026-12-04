@@ -1,5 +1,7 @@
 # App manifest: ptyrc-app.toml
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc-app.toml` at the root of an app tree declares what the app is,
 what it runs, where it draws, what it asks and how it is launched.
 `ptyrc_store::manifest` parses and validates it; every check, install,

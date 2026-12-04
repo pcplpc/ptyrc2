@@ -1,5 +1,7 @@
 # Effects
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 An effect is a native generator that owns the cells of a sprite: every
 render it draws its state at a time `t` on a cleared canvas. Effects
 may look at the app cells under their canvas (and their heat). The crate

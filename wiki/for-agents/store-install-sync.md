@@ -1,5 +1,7 @@
 # Store install and sync
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Where an app comes from (origins), how it is fetched without trusting
 the remote (git), where and how it is installed (`Dirs`, `apps.lock`,
 the store lock), how ptyrc's own apps are found (shipped), and how a

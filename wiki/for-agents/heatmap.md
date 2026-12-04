@@ -1,5 +1,7 @@
 # Heatmap
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Per frame and per cell of its view: how much the cell changes
 (activity), how much it holds foreground (occupancy), how long it has
 been still, and a class (hot, text, panel, free). From these: a `safe`

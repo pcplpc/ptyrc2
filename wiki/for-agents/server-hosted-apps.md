@@ -1,5 +1,7 @@
 # Hosted apps: the server side
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How the driver hosts apps that are not the user's hand: the `Engine` seam it drives, a store app started in the box runner, the host functions it serves them, and the rules applied to their requests (lowering, its own, the store band and surface, heirs, the pointer told to effects, the permission pop-up). The runner and the guest side are [[box-overview]], [[box-engine]], [[host-functions]]; the pure rules are [[rules]].
 
 Sources: `rust/ptyrc-server/src/engine.rs`, `rust/ptyrc-server/src/lower.rs`, `rust/ptyrc-server/src/store.rs`, `rust/ptyrc-server/src/hostio.rs`, `rust/ptyrc-server/src/driver/{hostfn,nozzle,own,heir,asks}.rs`, `rust/ptyrc-server/src/driver.rs` (`dispatch`, `dispatch_checked`, `cut_answer`, `app_call`), `rust/ptyrc-rules/src/{lower,surface,nozzle}.rs`, `plan/design.md` ("Apps and the manager": Store apps; "Protocol": Permissions, Host functions).

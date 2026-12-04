@@ -1,5 +1,7 @@
 # CLI
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc` is the one binary of ptyrc2 (crate `rust/ptyrc-cli`). It starts
 drivers (`run`, `replay`, `tmux`), talks to a running driver over its
 Unix socket (every client verb), launches apps (`app`, `python`,

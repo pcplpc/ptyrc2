@@ -1,5 +1,7 @@
 # Python widgets and `ptyrc.ui`
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Client side of the widget model ([[widgets]]): `ptyrc/widgets.py`
 declares and shows widgets and keeps a `Widget` handle in step with the
 driver; `ptyrc/ui.py` is a toolkit for interactive widgets (questions

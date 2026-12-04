@@ -1,5 +1,7 @@
 # Widgets
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 A widget is a small window a client keeps on screen: a content in a
 border. The client says what (tags and size variants); the driver says
 where, in which variant, and when it moves. Widgets of all clients pave

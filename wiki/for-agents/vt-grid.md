@@ -1,5 +1,7 @@
 # VT grid, cells, width and palette
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The cell grid is the screen model shared by the emulator, the frames and
 the compositor: one `Grid` type, one `Cell` type, one notion of width and
 of wide-glyph integrity. This page covers `grid.rs` (cells, styles,

@@ -1,5 +1,7 @@
 # VT emulator (ptyrc-vt)
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc-vt` turns the byte stream of a terminal program into a screen
 model: a `Grid` of cells, a cursor, a pen (current rendition), modes and
 events. The driver keeps two emulators, one fed with the app's bytes and

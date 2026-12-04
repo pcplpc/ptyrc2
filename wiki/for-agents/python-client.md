@@ -1,5 +1,7 @@
 # Python client: package, connection, shell, clock
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `python/ptyrc` is the reference client ("pilot") of a ptyrc driver: a
 blocking, thread-safe, stdlib-only library that finds a session socket,
 speaks the line-delimited JSON protocol and wraps every RPC method in a

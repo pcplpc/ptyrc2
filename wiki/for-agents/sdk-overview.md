@@ -1,5 +1,7 @@
 # SDK overview
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 A store app is a WebAssembly guest of ABI 1 that the runner
 (`ptyrc-box`) loads, drives with callbacks, and connects to the driver
 by one function, `call`. `sdk/` holds what an author writes against:

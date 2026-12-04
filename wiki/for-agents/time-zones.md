@@ -1,5 +1,7 @@
 # Time zones
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc_core::zone` is a time-zone reader: it parses the system's TZif
 files (RFC 8536, version 2 and later; version 1 by its 32-bit body) and
 POSIX TZ rules, and answers the UTC offset and abbreviation in force at

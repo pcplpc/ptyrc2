@@ -1,5 +1,7 @@
 # Draw extensions
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Rust crates that extend what an app can draw: sprite-producing
 functions (`draw.ext`), native effects run by the scene every frame,
 and border presets for widgets. Six are shipped: `shapes`, `bigtext`,

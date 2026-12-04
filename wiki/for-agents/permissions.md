@@ -1,5 +1,7 @@
 # Permissions
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 What an app may do and read in a session, from who asks to what is answered. Trust is the user, as in tmux: a connection without a token is the user's hand and holds the whole session. An app started by the driver (or enrolled) presents a token; when it declared permissions, every request it makes is checked against what the user granted, and its answers are cut to the degree of the screen it holds.
 
 Sources: `rust/ptyrc-server/src/{permissions,grants,lower,apps}.rs`, `rust/ptyrc-server/src/driver.rs` (`auth`, `asker`, `verdict`, `dispatch_checked`, `cut_answer`, `cut_of`, `grant`, `resolved`, `unasked`, `subscribe`, `ear`, `asks_host_mouse`), `rust/ptyrc-server/src/driver/{asks,own}.rs`, `rust/ptyrc-server/src/popup.rs`, `rust/ptyrc-rules/src/{grants,lower}.rs`, `plan/design.md` ("Protocol", Permissions), `plan/notes-app-permissions.md`, `plan/store-model.md` (Permissions).

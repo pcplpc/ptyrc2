@@ -1,5 +1,7 @@
 # CLI verbs and tools
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The one-shot client verbs of `ptyrc`: each opens a connection to a
 driver ([[cli#Session selection]]), sends one or a few requests, prints
 the result, and exits. Also the long-running client tools (`show`,

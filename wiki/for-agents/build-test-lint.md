@@ -1,5 +1,7 @@
 # Build, test, lint
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The toolchain, the commands that build, test, lint and format the
 project, the Cargo profiles, the environment variables that steer
 builds and tests, and the full check a session runs at its end.

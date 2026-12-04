@@ -1,5 +1,7 @@
 # Testing
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The test strategy and a map of every test location: Rust unit and
 integration tests per crate, tapes and snapshots, Python tests, the
 shell end-to-end checks, SDK and template cases, the store-app harness

@@ -1,5 +1,7 @@
 # Python client apps (`ptyrc_apps`)
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `plugins/client-apps/python` is the distribution `ptyrc-apps`: 28 small
 programs that connect to a session as ordinary clients ([[python-pilot]])
 and draw on it — animations behind the text, games that play on the

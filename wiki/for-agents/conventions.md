@@ -1,5 +1,7 @@
 # Conventions
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The rules code and commits in this repository follow: licence headers,
 naming, Rust and Python style, documentation style, error messages, and
 the git rules for agents sharing one working tree. `AGENTS.md` is the

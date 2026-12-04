@@ -1,5 +1,7 @@
 # ptyrc-box: OS profile, assets, manifest view, errors
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Four small modules of `ptyrc-box`: the OS profile that confines the
 runner process (`profile.rs`), the app's read-only asset tree
 (`assets.rs`), what the runner is told of the manifest and how it

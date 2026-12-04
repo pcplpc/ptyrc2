@@ -1,5 +1,7 @@
 # Rendering: pass-through and repair
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The core idea of ptyrc2's output path. The app's bytes go to the host
 terminal unmodified; the driver never re-renders the screen. When sprites
 are drawn, the driver models what the host shows, computes what it

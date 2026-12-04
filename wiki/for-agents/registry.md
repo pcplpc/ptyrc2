@@ -1,5 +1,7 @@
 # Registry
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 A registry lists apps and puts a tier on a version. It is never a root
 of trust for the sandbox: the client fetches and checks every tree
 itself, and an app runs under its manifest's grants whatever a registry

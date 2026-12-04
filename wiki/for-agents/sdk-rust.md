@@ -1,5 +1,7 @@
 # Rust SDK: `ptyrc-app`
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc-app` is the guest crate of Rust store apps: a library for
 `wasm32-unknown-unknown`, ABI 1, with no dependency. An app implements
 `App` and exports it with `app!`; everything else is plain functions

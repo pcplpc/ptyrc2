@@ -1,5 +1,7 @@
 # App options
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc_store::options` defines the options language of a store app
 (`[options]`, `[args]` of the manifest), reads a command line against
 it, and checks what reaches the driver. One reader serves every

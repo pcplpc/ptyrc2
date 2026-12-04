@@ -1,5 +1,7 @@
 # Widget borders and layout
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How a widget is drawn (border, title, content, chase) and where it goes
 (open cells, rooms, choice of variant and room, pressing, eviction,
 growth, squeezing). All in screen cells, all in `ptyrc-core`, driven by

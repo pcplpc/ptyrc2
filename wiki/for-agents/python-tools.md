@@ -1,5 +1,7 @@
 # Python tools: locators, clicks, grabs, apps, replays
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc/tools.py` holds the `Tools` mixin of `Pilot` and two helper
 classes: `Locator` (a place on a frame named by the text there) and
 `Tape` (the clock of a replay). The mixin adds clicks on the app,

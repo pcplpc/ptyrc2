@@ -1,5 +1,7 @@
 # Driver loop
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `driver.rs` runs a session: it starts the program on a pty, binds the
 session socket, and loops on a level-triggered `poll(2)` over the pty,
 the host keyboard, a signal pipe, the listener, the host-function

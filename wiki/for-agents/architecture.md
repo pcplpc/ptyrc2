@@ -1,5 +1,7 @@
 # Architecture
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How ptyrc2 is cut: the crates and their dependency graph, the processes
 at run time, where state lives on disk, and the path of output and input
 end to end. Each crate has its own pages; this page links to them rather

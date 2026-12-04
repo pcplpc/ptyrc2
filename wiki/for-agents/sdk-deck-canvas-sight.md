@@ -1,5 +1,7 @@
 # Deck, canvas and sight
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Three helper layers ship in both SDKs, built on `call` and the canvas
 primitives: the deck keeps widgets drawn and routes pointer and key
 events to handlers; the canvas module draws finer than a cell (Braille

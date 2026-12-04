@@ -1,5 +1,7 @@
 # Guest ABI and host functions
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The contract between a store app (the guest) and `ptyrc-box`: ABI
 version 1 — the exports the guest provides, the ten imports the host
 provides, memory and encoding conventions, the canvas cell — and the

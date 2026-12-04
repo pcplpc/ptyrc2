@@ -1,5 +1,7 @@
 # ptyrc dev
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc dev` holds the tools of a store-app author (new, check, test,
 run, entry, push, build, vet, probe) and of a registry's CI (index,
 registry-check). It works on an app tree (a directory holding

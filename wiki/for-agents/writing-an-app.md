@@ -1,5 +1,7 @@
 # Writing a store app
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 An ordered walk-through for an agent asked to write a new store app,
 in JavaScript or Rust: scaffold, manifest, options, drawing, input,
 timers, storage, permissions, tests, twins, vetting, publishing. Each

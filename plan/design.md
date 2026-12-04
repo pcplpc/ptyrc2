@@ -1,5 +1,7 @@
 # Design
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Contract shared by all packages. `plan/intent.md` is the owner's brief,
 `plan/interview.md` the decisions taken with the owner, `plan/ideas.md` the
 backlog. Names in this file are binding; signatures may grow.

@@ -1,5 +1,7 @@
 # Divergences
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Where a document of the repository and the code disagree, as found when
 this wiki was written (2026-11-30). The code holds; each entry names the
 page that details it. Remove an entry when the document or the code is

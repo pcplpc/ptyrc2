@@ -1,5 +1,7 @@
 # Tapes and hands
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Debug tools on a session. A **tape** is the session as the engine was fed: output bursts, typed bytes, resizes, colour changes, the exit, each with its time; a **replay** feeds a tape to the same engine behind the same socket, on the tape's clock. **Hands** are the ways input reaches the app beside the user's keyboard, and the rule that tells the user's own hands from the terminal's answers.
 
 Sources: `rust/ptyrc-server/src/{record,player,hands}.rs`, `rust/ptyrc-server/src/driver.rs` (`start`, `start_replay`, `replay`, `play_tape`, `rewind`, `tape`, `now`, `read_burst`, `flush_pty`, `colors_changed`, `resize`, `pump_stdin`, `input_send`, `input_click`, `input_grab`, `finish`), `rust/ptyrc-cli/src/replay.rs`, `plan/design.md` ("Tools": Tapes, Hands).

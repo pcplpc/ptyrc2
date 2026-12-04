@@ -1,5 +1,7 @@
 # RPC methods
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Every method the driver answers: params, result, errors, the gate an app must pass, and the events it may cause. The wire itself is [[protocol-wire]]; the events are [[rpc-events]]; the gates are explained in [[permissions]].
 
 Sources: `rust/ptyrc-server/src/driver.rs` (`Driver::answer`, `auth`, `session_*`, `subscribe`, `input_*`, `tape`, `batch`, `app_call`, `app_move`), `rust/ptyrc-server/src/rpc.rs` (`handle`, screen, frame, draw, widget, layer, debug), `rust/ptyrc-server/src/focus.rs` (`widget_ask`, `widget_release`, `widget_focus`, `widget_blur`), `rust/ptyrc-server/src/driver/{hostfn,asks}.rs`, `rust/ptyrc-server/src/{storage,files}.rs`, `rust/ptyrc-server/src/hints.rs` (`METHODS`), `rust/ptyrc-rules/src/grants.rs` (`METHODS`, `gate`).

@@ -1,5 +1,7 @@
 # The app table
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The driver's list of the client programs of a session ("apps", not the wrapped program): those it started (children) and the processes that connected from elsewhere (clients). It ties connections to apps, holds each app's grants and surface, and serves `app.*`. `ptyrc manage` is its user interface ([[manage]]).
 
 Sources: `rust/ptyrc-server/src/apps.rs`, `rust/ptyrc-server/src/driver.rs` (`accept`, `dispatch_checked`, `app_call`, `app_move`, `app_info`, `moves`, `movers`, `flush_apps`, `set_paused`, `hotkey_pressed`, `reap_conns`, `finish`), `rust/ptyrc-server/src/driver/{asks,heir}.rs`, `rust/ptyrc-server/src/store.rs`, `plan/design.md` ("Apps and the manager": The table, Methods, Pause, Move).

@@ -1,5 +1,7 @@
 # Storage and files
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Two host functions give an app a disk without a path: `storage.*`, a small key-value table per identity, and `file.*`, the files the user named at the start, reached by handle. Both run on the driver's disk worker; both open by descriptor without following links. `store.rs`, which finds an installed store app and its named files at `app.start {store}`, is covered here for the file part.
 
 Sources: `rust/ptyrc-server/src/{storage,files,store}.rs`, `rust/ptyrc-server/src/driver/hostfn.rs` (`host_call`, `count_write`, `admit`, `no_app`), `rust/ptyrc-server/src/driver/own.rs` (`file_of`), `rust/ptyrc-server/src/apps.rs` (`Given`, `App::file`, `Named`), `rust/ptyrc-server/src/hostio.rs` (`State::storage`, `Lane::Disk`), `plan/design.md` ("Protocol", Host functions).

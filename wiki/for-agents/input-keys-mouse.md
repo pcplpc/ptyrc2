@@ -1,5 +1,7 @@
 # Input: keys and mouse
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The codecs of the driver's input side: key names to bytes for
 `input.send` (`keys.rs`), bytes to key names for events, grabs and
 focus (`grab.rs`), mouse reports read from the host and written as the

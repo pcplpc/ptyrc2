@@ -1,5 +1,7 @@
 # ptyrc-box: engine, runner, ticks, live loop, script apps
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How a guest is compiled, instantiated, entered and bounded; when its
 `tick` is due; how a live run drives it from the driver's socket; how
 a script app rides on the embedded JavaScript interpreter.

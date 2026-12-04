@@ -1,5 +1,7 @@
 # ptyrc-box: headless runs and the CLI
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 A headless run executes a guest without a driver: the screen is a
 `ptyrc-vt` emulator fed from nothing, a text, timed texts or a tape;
 the scene, widgets and frames of `ptyrc-core` answer the drawing and

@@ -1,5 +1,7 @@
 # Errors
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 How failures are typed, carried and shown across ptyrc2: the protocol
 error (`RpcError`), the client error (`ClientError`), the session
 selection error (`SelectError`), the driver start error (`RunError`),

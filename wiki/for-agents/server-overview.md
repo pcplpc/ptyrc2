@@ -1,5 +1,7 @@
 # ptyrc-server overview
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc-server` is the driver: one process that owns the pty of the
 wrapped program, sits between it and the host terminal, and serves the
 JSON protocol on a Unix socket. The loop is plumbing; what is drawn and

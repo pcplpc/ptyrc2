@@ -1,5 +1,7 @@
 # Glossary
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The project's vocabulary, as the code and `plan/design.md` use it. One or
 two lines a term, with the page that covers it. Names are binding
 (`plan/design.md`: "Names in this file are binding").

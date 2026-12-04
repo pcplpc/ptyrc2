@@ -1,5 +1,7 @@
 # Frames
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `Frames` turns the screen, fed once per burst, into frames: the raw
 frame (the whole screen), and one frame per pane found by segmentation,
 each a coordinate space larger than the view that follows scrolls and

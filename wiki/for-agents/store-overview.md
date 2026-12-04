@@ -1,5 +1,7 @@
 # Store overview
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc-store` is the library behind store apps: the manifest, the
 origin, the fetch, the tree check, the build of a Rust app, the
 install, the registries (git and HTTP server), their index, page and

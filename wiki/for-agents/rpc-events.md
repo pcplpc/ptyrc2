@@ -1,5 +1,7 @@
 # RPC events
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Every message the driver sends unsolicited: `{"event": TOPIC, "data": DATA}`. Most go to connections subscribed to the topic; a few go to one connection whatever it subscribed. Methods are in [[rpc-methods]], the envelope in [[protocol-wire]].
 
 Sources: `rust/ptyrc-proto/src/envelope.rs` (`TOPICS`), `rust/ptyrc-server/src/driver.rs` (`emit`, `send_event`, `ear`, `refresh_topics`, `subscribe`, `topic_state`, `set_paused`, `hover`, `sort_mouse`, `forward_input`, `host_paste`, `flush_apps`, `finish`), `rust/ptyrc-server/src/driver/{own,heir}.rs` (`emit_pointer`, `send_move`, `rehome`), `rust/ptyrc-server/src/screen.rs` (`emit_changes`, `emit_cursor`, `watch_text`, idle watch, `shift_sprites`, `tick_widgets`, `snapshot`, `resume_events`), `rust/ptyrc-server/src/focus.rs` (`sync_focus`), `rust/ptyrc-rules/src/lower.rs` (`event`).

@@ -1,5 +1,7 @@
 # Pty and host I/O
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The driver's system edges: the pty of the program (`pty.rs`), the host
 terminal (`host.rs`), start-time checks and errors (`start.rs`), the
 worker threads for host functions that may block (`hostio.rs`), and the

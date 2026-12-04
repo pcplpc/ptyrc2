@@ -1,5 +1,7 @@
 # tmux mode
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc tmux` puts a ptyrc driver under a tmux session that is already
 running, without restarting it: the tmux client on the user's terminal
 is replaced by a driver whose wrapped program is a new tmux client of

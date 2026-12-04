@@ -1,5 +1,7 @@
 # TUI support presets
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Per-program knowledge for the frame model. A preset recognises one
 program from the screen alone and tells the core what the generic
 heuristics cannot guess: which rows are static chrome, where a pane's

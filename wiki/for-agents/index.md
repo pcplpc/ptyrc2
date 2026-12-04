@@ -1,5 +1,7 @@
 # ptyrc2 — reference for agents
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 A knowledge base on what ptyrc2 is, what it does and how: one page per
 topic, written from the code. Start with [[overview]], then
 [[architecture]] and [[glossary]]; before changing anything, read

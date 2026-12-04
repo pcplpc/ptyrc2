@@ -1,5 +1,7 @@
 # Gallery and media
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The user-facing catalogue of apps: `GALLERY.md` at the repository
 root, and the animated captures in `doc/`. This page maps each entry
 to its app, the command shown, and the media file, so an agent editing

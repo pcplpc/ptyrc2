@@ -1,5 +1,7 @@
 # JavaScript SDK
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Script store apps are ES modules run by one shared guest,
 `ptyrc-js.wasm`: QuickJS-ng compiled to WebAssembly with a C glue
 (`ptyrc.c`) that implements ABI 1 and exposes the host to JavaScript.

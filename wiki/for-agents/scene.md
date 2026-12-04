@@ -1,5 +1,7 @@
 # Scene
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The scene is the set of sprites clients draw over the wrapped program's
 screen: their anchors, animations, effects, motion and lifetimes, and the
 composition of all of them with the app's grid. It lives in

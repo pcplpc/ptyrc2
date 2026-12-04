@@ -1,5 +1,7 @@
 # Shipped store apps
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `plugins/store-apps/` holds ptyrc's own apps as store app trees: 29
 apps, 22 scripts (JavaScript on the QuickJS interpreter) and 7 Rust
 apps (built to wasm). Each tree `NAME/` is origin `ptyrc/NAME`, tier

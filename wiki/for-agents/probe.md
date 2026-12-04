@@ -1,5 +1,7 @@
 # ptyrc-probe: system and git probes
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 The crate that reads the machine for store apps: `probe.git` (a
 repository) and `probe.system` (processor, memory, network, logins,
 listening ports, disks). It answers JSON. Parsers are pure (text in,

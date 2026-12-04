@@ -1,5 +1,7 @@
 # Hotkey, focus, grab, pop-up, veil
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Who receives a key typed on the host keyboard. The driver sorts the
 stream in a fixed order: the permission pop-up, then the hotkey and the
 hide key, then a client's key grab or a focused widget, then the

@@ -1,5 +1,7 @@
 # App template and test cases
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `sdk/template/` is what `ptyrc dev new` writes: a runnable app (a
 16-cell clock in the top right corner) in either tier, its protocol
 reference, its agent guide, a test runner and two golden test cases.

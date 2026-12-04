@@ -1,5 +1,7 @@
 # Repository layout
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 Every top-level entry of the repository, tracked or not, what lives in
 it and who reads it. Use it to find where a change goes.
 

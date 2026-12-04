@@ -1,5 +1,7 @@
 # ptyrc manage
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc manage` controls the apps of a session: the driver's app table
 (`app.*` methods, [[apps-table]]). It has scriptable sub-verbs and an
 interactive menu. The menu runs either on the caller's terminal (tty

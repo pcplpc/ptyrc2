@@ -1,5 +1,7 @@
 # ptyrc-box: overview
 
+> Frozen on 2026-12-04 for the split: no longer follows the code (`plan/split/README.md`, decision 10).
+
 `ptyrc-box` is the runner of store apps: one process runs one
 WebAssembly guest (a module of ABI 1, or the JavaScript interpreter
 carrying a script app), binds its imports, bounds its time, memory and
